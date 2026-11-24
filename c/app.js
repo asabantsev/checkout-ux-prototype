@@ -207,10 +207,10 @@ function clearFormButton(section, label) {
 }
 function touristForm(index) {
   const t = state.tourists[index], prefix = `tourists.${index}`;
-  return `<section class="panel tourist-form" aria-labelledby="tourist-title-${index}"><div class="tourist-heading"><div class="form-heading-row"><h2 id="tourist-title-${index}">${index + 1}-й турист</h2>${clearFormButton(`tourists.${index}`,`${index + 1}-го туриста`)}</div><p class="muted">1 номер · Взрослый · Загранпаспорт</p>${index === 0 ? `<p class="passport-warning">${img('tourist','imgWarningTriangle','icon')}<span>Заполняйте данные туристов строго по паспорту. За исправление ошибки в готовых документах туроператор может запросить доплату</span></p>` : ''}</div><div class="tourist-presets" data-tourist="${index}">${touristPresets(index)}</div><div class="passport-fields"><h3>Данные загранпаспорта</h3><div class="form-row">${countrySelect(index)}<fieldset class="gender-field ${ui.invalid.has(prefix+'.gender') ? 'invalid' : ''}" aria-label="Пол ${index+1}-го туриста" ${ui.invalid.has(prefix+'.gender') ? 'aria-invalid="true"' : ''}>${[['male','Муж','imgTourist'],['female','Жен','imgTourist1']].map(([value,label,asset])=>`<label class="${t.gender === value ? 'checked' : ''}"><input type="radio" name="${prefix}.gender" data-field="${prefix}.gender" value="${value}" ${t.gender === value ? 'checked' : ''} required>${ui.invalid.has(prefix+'.gender') ? img('booking-errors',value==='male'?'imgTourist1':'imgTourist2','gender-icon') : img(t.gender===value ? value==='male'?'tourist-filled':'tourist-female':'tourist',asset,'gender-icon')}<span>${label}</span></label>`).join('')}</fieldset></div><div class="form-row">${field(prefix+'.lastName','Фамилия')}${field(prefix+'.firstName','Имя')}</div><div class="form-row thirds">${field(prefix+'.birth','Дата рождения',{inputMode:'numeric',maxLength:10,pattern:'[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}'})}${field(prefix+'.passport','Номер документа',{maxLength:20})}${field(prefix+'.expiry','Срок действия документа',{inputMode:'numeric',maxLength:10,pattern:'[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}'})}</div></div></section>`;
+  return `<section class="panel tourist-form" aria-labelledby="tourist-title-${index}"><div class="tourist-heading"><div class="form-heading-row"><h2 id="tourist-title-${index}">${index + 1}-й турист</h2>${clearFormButton(`tourists.${index}`,`${index + 1}-го туриста`)}</div><p class="muted">1 номер · Взрослый · Загранпаспорт</p></div><div class="tourist-presets" data-tourist="${index}">${touristPresets(index)}</div><div class="passport-fields"><h3>Данные загранпаспорта</h3><div class="form-row">${countrySelect(index)}<fieldset class="gender-field ${ui.invalid.has(prefix+'.gender') ? 'invalid' : ''}" aria-label="Пол ${index+1}-го туриста" ${ui.invalid.has(prefix+'.gender') ? 'aria-invalid="true"' : ''}>${[['male','Муж','imgTourist'],['female','Жен','imgTourist1']].map(([value,label,asset])=>`<label class="${t.gender === value ? 'checked' : ''}"><input type="radio" name="${prefix}.gender" data-field="${prefix}.gender" value="${value}" ${t.gender === value ? 'checked' : ''} required>${ui.invalid.has(prefix+'.gender') ? img('booking-errors',value==='male'?'imgTourist1':'imgTourist2','gender-icon') : img(t.gender===value ? value==='male'?'tourist-filled':'tourist-female':'tourist',asset,'gender-icon')}<span>${label}</span></label>`).join('')}</fieldset></div><div class="form-row">${field(prefix+'.lastName','Фамилия')}${field(prefix+'.firstName','Имя')}</div><div class="form-row thirds">${field(prefix+'.birth','Дата рождения',{inputMode:'numeric',maxLength:10,pattern:'[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}'})}${field(prefix+'.passport','Номер документа',{maxLength:20})}${field(prefix+'.expiry','Срок действия документа',{inputMode:'numeric',maxLength:10,pattern:'[0-9]{2}\\.[0-9]{2}\\.[0-9]{4}'})}</div></div></section>`;
 }
 function bookingPage() {
-  return `<div class="checkout-layout"><form id="booking-form" class="main-column" novalidate><section class="panel buyer-form" data-node-id="16030:3197"><div class="buyer-heading"><div class="form-heading-row"><h2>Покупатель</h2>${clearFormButton('buyer','покупателя')}</div><p class="muted">Введите данные покупателя. Сюда придет вся информация о туре</p></div><div class="form-row">${field('buyer.firstName','Имя',{autocomplete:'given-name'})}${field('buyer.lastName','Фамилия',{autocomplete:'family-name'})}</div><div class="form-row">${field('buyer.email','Почта',{type:'email',hint:'Для входа и получения документов по туру',autocomplete:'email'})}${field('buyer.phone','Телефон',{type:'tel',hint:'Для быстрого входа и экстренной связи',autocomplete:'tel'})}</div></section>${touristForm(0)}${touristForm(1)}</form><aside id="order-sidebar" class="order-sidebar">${summary()}</aside></div>`;
+  return `<div class="checkout-layout"><form id="booking-form" class="main-column" novalidate><section class="panel buyer-form" data-node-id="16030:3197"><div class="buyer-heading"><div class="form-heading-row"><h2>Покупатель</h2>${clearFormButton('buyer','покупателя')}</div><p class="muted">Введите данные покупателя. Сюда придет вся информация о туре</p></div><div class="form-row">${field('buyer.firstName','Имя',{autocomplete:'given-name'})}${field('buyer.lastName','Фамилия',{autocomplete:'family-name'})}</div><div class="form-row">${field('buyer.email','Почта',{type:'email',hint:'Для входа и получения документов по туру',autocomplete:'email'})}${field('buyer.phone','Телефон',{type:'tel',hint:'Для быстрого входа и экстренной связи',autocomplete:'tel'})}</div></section><div class="passport-warning" role="note">${img('tourist','imgWarningTriangle','icon')}<p><strong>Заполняйте данные туристов строго по паспорту.</strong> За исправление ошибки в готовых документах туроператор может запросить доплату</p></div>${touristForm(0)}${touristForm(1)}</form><aside id="order-sidebar" class="order-sidebar">${summary()}</aside></div>`;
 }
 function sectionOpen(key, defaultValue = false) { return ui.sections[ui.step+'-'+key] ?? defaultValue; }
 function summarySection(key, label, content, defaultOpen = ui.step === 3) {
@@ -220,7 +220,10 @@ function summarySection(key, label, content, defaultOpen = ui.step === 3) {
 function summaryTour(f, modal = false) {
   const transfer = modal ? state.flightExtras[f.id].privateTransfer : transferSelected(state.services);
   const rows = [['imgTour','Тур от Level.Travel'],['imgPin','Анталья, Турция'],['imgCalendar','13 ноя, пт — 20 ноя, пт'],['imgInstant','Моментальное подтверждение'],['imgTourist','2 взрослых'],['imgInsurance','Страховка включена'],['imgTransfer',transfer ? 'Индивидуальный трансфер' : 'Групповой трансфер'],['imgHotel','7 ночей в отеле']];
-  return `<div class="summary-tour">${rows.map(([asset,text])=>`<div>${asset==='imgTransfer'&&transfer?img('modal-transfer','imgPrivateTransfer','icon'):icon(asset)}<strong>${text}</strong></div>`).join('')}</div>`;
+  const brief = !modal && ui.step >= 1, more = sectionOpen('tour-more');
+  const secondary = ([asset]) => ['imgTour','imgInstant','imgHotel'].includes(asset);
+  const row = ([asset,text]) => `<div>${asset==='imgTransfer'&&transfer?img('modal-transfer','imgPrivateTransfer','icon'):icon(asset)}<strong>${text}</strong></div>`;
+  return `<div class="summary-tour">${rows.filter(item=>!brief || !secondary(item)).map(row).join('')}${brief ? `<div id="summary-tour-more" class="summary-tour-more" ${more ? '' : 'hidden'}>${rows.filter(secondary).map(row).join('')}</div><button type="button" class="summary-show-all" data-action="tour-more" data-focus="tour-more" aria-expanded="${more}" aria-controls="summary-tour-more">${more ? 'Скрыть' : 'Показать всё'}${chevron(more)}</button>` : ''}</div>`;
 }
 function summaryFlight(f, back) {
   const ctx = back ? 'summary-return' : 'summary-outbound';
@@ -420,7 +423,7 @@ function progressNav() {
 }
 function combinedSidebar() {
   const f=selectedFlight(state),t=totals(state);
-  return `${progressNav()}<div class="summary-card">${summarySection('tour','Тур',summaryTour(f))}${summarySection('accommodation','Проживание',lodging(true))}${summarySection('flights','Перелёт',summaryFlight(f,false)+summaryFlight(f,true))}${summarySection('price','Стоимость',priceBreakdown(t))}<div class="summary-total"><strong>Итого</strong><strong class="total-amount">${money(t.total)}</strong></div></div>${timer()}`;
+  return `${progressNav()}<div class="summary-scroll"><div class="summary-card">${summarySection('tour','Тур',summaryTour(f),true)}${summarySection('accommodation','Проживание',lodging(true),true)}${summarySection('flights','Перелёт',summaryFlight(f,false)+summaryFlight(f,true))}${summarySection('price','Стоимость',priceBreakdown(t))}<div class="summary-total"><strong>Итого</strong><strong class="total-amount">${money(t.total)}</strong></div></div>${timer()}</div>`;
 }
 function updateProgress() {
   if(ui.step!==1||ui.success)return;
@@ -444,14 +447,14 @@ let scrollFrame;
 window.addEventListener('scroll',()=>{if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=null;updateProgress();});},{passive:true});
 function render() {
   if(ui.success){document.title='Заказ оплачен — Level.Travel';app.innerHTML=`<div class="fixed-page">${header()}${successPage()}</div>`;document.body.classList.remove('modal-open');return;}
-  const sidebarScroll=document.querySelector('#order-sidebar')?.scrollTop || 0;
+  const sidebarScroll=document.querySelector('#order-sidebar .summary-scroll')?.scrollTop || 0;
   const modalScroll=document.querySelector('.tour-modal')?.scrollTop || 0;
   const focused=document.activeElement?.dataset.focus;
   const headings=[['Выберите перелёт','И начните бронирование тура онлайн'],['Бронирование','Заполните данные покупателя и туристов'],['Полезные услуги','Сделайте свой отдых более комфортным'],['Оплата','Осталось всё проверить и оплатить онлайн картой или в рассрочку']];
   document.title=STEPS[ui.step]+' — Level.Travel';
   const [title,subtitle]=headings[ui.step];
   app.innerHTML=ui.step===0?`<div class="fixed-page">${header()}<main class="flights-page">${steps()}<div class="page-heading"><h1 tabindex="-1">${title}</h1><p>${subtitle}</p></div>${flightsPage()}</main></div>${modal()}`:`<div class="fixed-page">${header()}<main class="checkout-page combined-page">${combinedPage()}</main></div>${modal()}`;
-  const sidebar=document.querySelector('#order-sidebar');if(sidebar)sidebar.scrollTop=sidebarScroll;
+  const sidebar=document.querySelector('#order-sidebar .summary-scroll');if(sidebar)sidebar.scrollTop=sidebarScroll;
   document.body.classList.toggle('modal-open',!!ui.modal);
   if(ui.modal) document.querySelector('dialog').showModal();
   if(focused) document.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
@@ -461,7 +464,7 @@ function render() {
   }
   if(ui.step===1&&!ui.modal)updateProgress();
 }
-function updateSidebar() { const aside=document.querySelector('#order-sidebar'); if(aside){const scroll=aside.scrollTop;aside.innerHTML=combinedSidebar();aside.scrollTop=scroll;} updateProgress(); }
+function updateSidebar() { const aside=document.querySelector('#order-sidebar'); if(aside){const scroll=aside.querySelector('.summary-scroll')?.scrollTop || 0;aside.innerHTML=combinedSidebar();const scroller=aside.querySelector('.summary-scroll');if(scroller)scroller.scrollTop=scroll;} updateProgress(); }
 function setPath(path,value) { const keys=path.split('.');const last=keys.pop();const object=keys.reduce((o,k)=>o[k],state);object[last]=value; }
 function chooseFlight(id) {
   const changed=state.selected!==id;
@@ -536,8 +539,10 @@ app.addEventListener('click',event=>{
     const t=Number(control.dataset.tourist),p=PRESETS[Number(control.dataset.preset)];if(presetOwner(state,t,p)!==-1)return;const {label,...values}=p;state.tourists[t]={...values};
     for(const path of [...ui.invalid])if(path.startsWith('tourists.'+t+'.')){ui.invalid.delete(path);delete ui.errors[path];}
     updateDocumentFeedback();
+  } else if(action==='tour-more'){
+    ui.sections[ui.step+'-tour-more']=!sectionOpen('tour-more');state.summarySections={...ui.sections};
   } else if(action==='accordion'){
-    const key=ui.step+'-'+control.dataset.section;ui.sections[key]=!sectionOpen(control.dataset.section,!!ui.modal);state.summarySections={...ui.sections};
+    const key=ui.step+'-'+control.dataset.section;ui.sections[key]=!sectionOpen(control.dataset.section,!!ui.modal || ['tour','accommodation'].includes(control.dataset.section));state.summarySections={...ui.sections};
   } else if(action==='service-toggle'){
     const key=control.dataset.service;state.services[key]=!state.services[key];
     if(key==='transfer')state.flightExtras[state.selected].privateTransfer=transferSelected(state.services);
