@@ -15,11 +15,24 @@ export const VEHICLES = [
 export const CHEAPEST_VEHICLE_INDEX = VEHICLES.reduce((best, vehicle, index) => vehicle.price < VEHICLES[best].price ? index : best, 0);
 export const DEFAULT_TRANSFER_COST = VEHICLES[CHEAPEST_VEHICLE_INDEX].price * 2;
 export const FLIGHTS = [
-  { id: 's7-pegasus', price: 189721, badge: 'Самый дешевый', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 2003', backTime: '09:35', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '6 ч 45 м', transfer: '1 ч 20 мин', handOut: '10 кг', handBack: '3 кг', backNextDay: false },
-  { id: 'pobeda', price: 190280, badge: 'Самый дешевый прямой', outbound: 'Победа', outboundNumber: 'DP 839', outTime: '07:00', outArrival: '12:10', outAirport: 'Внуково, VKO', back: 'Победа', backNumber: 'DP 840', backTime: '12:50', backArrival: '17:40', backAirport: 'Внуково, VKO', backDuration: '4 ч 50 м', transfer: '', handOut: '', handBack: '', backNextDay: false },
-  { id: 's7-pegasus-long', price: 189721, badge: '', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 2021', backTime: '06:45', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '9 ч 35 м', transfer: '4 ч 10 мин', handOut: '10 кг', handBack: '3 кг', backNextDay: false },
-  { id: 's7-pegasus-longest', price: 189721, badge: '', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 2023', backTime: '05:35', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '10 ч 45 м', transfer: '5 ч 20 мин', handOut: '10 кг', handBack: '3 кг', backNextDay: false },
-  { id: 's7-pegasus-direct', price: 190917, badge: '', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 1576', backTime: '22:30', backArrival: '03:05', backAirport: 'Внуково, VKO', backDuration: '4 ч 35 м', transfer: '', handOut: '10 кг', handBack: '3 кг', backNextDay: true },
+  { id: 's7-pegasus', price: 189721, badge: 'Самый дешевый', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 2003', backTime: '09:35', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '6 ч 45 м', transfer: '1 ч 20 мин', handOut: '10 кг', handBack: '3 кг', includedBaggageOut: 23 },
+  { id: 'pobeda', price: 190280, badge: 'Самый дешевый прямой', outbound: 'Победа', outboundNumber: 'DP 839', outTime: '07:00', outArrival: '12:10', outAirport: 'Внуково, VKO', back: 'Победа', backNumber: 'DP 840', backTime: '12:50', backArrival: '17:40', backAirport: 'Внуково, VKO', backDuration: '4 ч 50 м', transfer: '', handOut: '', handBack: '' },
+  { id: 's7-pegasus-long', price: 189721, badge: '', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 2021', backTime: '06:45', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '9 ч 35 м', transfer: '4 ч 10 мин', handOut: '10 кг', handBack: '3 кг', includedBaggageOut: 23 },
+  { id: 's7-pegasus-longest', price: 189721, badge: '', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 2023', backTime: '05:35', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '10 ч 45 м', transfer: '5 ч 20 мин', handOut: '10 кг', handBack: '3 кг', includedBaggageOut: 23 },
+  { id: 's7-pegasus-direct', price: 190917, badge: '', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backNumber: 'PC 1576', backTime: '22:30', backArrival: '03:05', backAirport: 'Внуково, VKO', backDuration: '4 ч 35 м', transfer: '', handOut: '10 кг', handBack: '3 кг', includedBaggageOut: 23 },
+  {
+    id: 's7-round-trip', price: 191291, badge: '', includedBaggageOut: 23, includedBaggageBack: 23,
+    outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME',
+    back: 'S7', backNumber: '', backTime: '17:20', backArrival: '22:10', backAirport: 'Внуково, VKO',
+    backDuration: '4 ч 50 м', transfer: '', handOut: '10 кг', handBack: '10 кг',
+  },
+  {
+    id: 'aeroflot-round-trip', price: 200920, badge: '', includedBaggageOut: 23, includedBaggageBack: 23,
+    operator: 'Biblio Globus', includedPrivateTransfer: true, lateReturn: true,
+    outbound: 'Аэрофлот', outboundNumber: '', outTime: '10:55', outArrival: '16:30', outAirport: 'Шереметьево, SVO', outDuration: '5 ч 35 м',
+    back: 'Аэрофлот', backNumber: '', backTime: '18:10', backArrival: '23:15', backAirport: 'Шереметьево, SVO',
+    backDuration: '5 ч 5 м', transfer: '', handOut: '10 кг', handBack: '10 кг',
+  },
 ];
 export const PRESETS = [
   { label: 'Konstantin Z.', firstName: 'Konstantin', lastName: 'Zamoskvoretskii', gender: 'male', birth: '26.10.1991', passport: '52 0056743', expiry: '27.05.2032', citizenship: 'Россия' },
@@ -37,7 +50,7 @@ export function freshState() {
     services: { transfer: false, toHotel: null, toAirport: null, priority: false, insurance: false, flowers: false, joint: false, wishes: false, jointType: 'first', jointCount: 2, jointOrder: '', selectedWishes: [], comment: '' },
     paymentTab: 'now', paymentMethod: 'sbp',
     points: 0, pointsDraft: '', promoCode: '', promoDraft: '', rewardsTab: 'points',
-    filters: { confirmation: 'all', operator: false, connections: [], duration: [], flightType: [], baggage: 'all', transfer: 'all', outTime: [35,1210], backTime: [265,1385], arrival: [], airlineOut: [], airlineBack: [], moscow: [], destination: [], cabin: 'economy', maxFlight: 1730 },
+    filters: { confirmation: 'all', operator: [], connections: [], duration: [], flightType: [], baggage: 'all', transfer: 'all', outTime: [35,1210], backTime: [265,1385], arrival: [], airlineOut: [], airlineBack: [], moscow: [], destination: [], cabin: 'economy', maxFlight: 1730 },
     visited: 0,
   };
 }
@@ -77,7 +90,35 @@ export function bookingErrors(state) {
   return errors;
 }
 export function selectedFlight(state) { return FLIGHTS.find(f => f.id === state.selected) || FLIGHTS[0]; }
-export function baggageCost(extras) { return 4590 * (Number(extras.baggageOut) + Number(extras.baggageBack)); }
+const BAGGAGE_OPTIONS = [
+  { key: 'baggageOut', included: 'includedBaggageOut', label: 'Багаж на перелёт туда' },
+  { key: 'baggageBack', included: 'includedBaggageBack', label: 'Багаж на перелёт обратно' },
+];
+export const BAGGAGE_PRICE = 4590;
+
+export function baggageOptions(flight) {
+  return BAGGAGE_OPTIONS.filter(option => !flight[option.included]);
+}
+export function baggageAllowances(flight, extras) {
+  return BAGGAGE_OPTIONS.map(({key, included}) => flight[included] || (extras[key] ? 20 : 0));
+}
+export function baggageAdditions(flight, extras) {
+  return baggageOptions(flight).filter(({key}) => extras[key]).map(({label}) => [label, BAGGAGE_PRICE]);
+}
+
+const timeMinutes = time => time.split(':').reduce((hours, minutes) => 60 * Number(hours) + Number(minutes));
+const durationMinutes = duration => {
+  const [, hours = 0, minutes = 0] = duration.match(/(?:(\d+) ч)?\s*(?:(\d+) м)?/);
+  return Number(hours) * 60 + Number(minutes);
+};
+export const arrivesNextDay = flight => flight.backArrival < flight.backTime;
+export const STOPOVER_AIRPORT = { city: 'Стамбул', name: 'Сабиха Гёкчен, SAW', code: 'SAW' };
+export function returnStopover(flight) {
+  const firstLegMinutes = 80;
+  const layoverMinutes = durationMinutes(flight.transfer);
+  const arrival = timeMinutes(flight.backTime) + firstLegMinutes;
+  return { arrival, departure: arrival + layoverMinutes, firstLegMinutes, lastLegMinutes: durationMinutes(flight.backDuration) - layoverMinutes - firstLegMinutes };
+}
 export function transferSelected(services) {
   return !!services?.transfer && [services.toHotel, services.toAirport].some(index => Number.isInteger(index) && !!VEHICLES[index]);
 }
@@ -87,13 +128,11 @@ export function transferCost(services) {
 }
 export function cardTotal(flight, extras, services) {
   const transfer = extras.privateTransfer ? services ? transferCost(services) : DEFAULT_TRANSFER_COST : 0;
-  return flight.price + baggageCost(extras) + transfer;
+  return flight.price + baggageAdditions(flight, extras).length * BAGGAGE_PRICE + transfer;
 }
 export function totals(state) {
   const flight = selectedFlight(state), extras = state.flightExtras[flight.id], s = state.services;
-  const additions = [];
-  if (extras.baggageOut) additions.push(['Багаж на перелёт туда', 4590]);
-  if (extras.baggageBack) additions.push(['Багаж на перелёт обратно', 4590]);
+  const additions = baggageAdditions(flight, extras);
   if (transferSelected(s)) {
     if (s.toHotel !== null) additions.push(['Индивидуальный трансфер в отель — ' + VEHICLES[s.toHotel].name, VEHICLES[s.toHotel].price]);
     if (s.toAirport !== null) additions.push(['Индивидуальный трансфер в аэропорт — ' + VEHICLES[s.toAirport].name, VEHICLES[s.toAirport].price]);
@@ -108,28 +147,29 @@ export function totals(state) {
 }
 export function matchingFlights(state) {
   const q = state.filters;
-  const minutes = time => time.split(':').reduce((h,m)=>Number(h)*60+Number(m));
   return FLIGHTS.filter(f => {
-    if(q.outTime&&(minutes(f.outTime)<q.outTime[0]||minutes(f.outTime)>q.outTime[1]))return false;
-    if(q.backTime&&(minutes(f.backTime)<q.backTime[0]||minutes(f.backTime)>q.backTime[1]))return false;
+    if (q.operator.length && !q.operator.includes(f.operator || 'Level.Travel')) return false;
+    if (q.transfer === 'paid' && f.includedPrivateTransfer) return false;
+    if(q.outTime&&(timeMinutes(f.outTime)<q.outTime[0]||timeMinutes(f.outTime)>q.outTime[1]))return false;
+    if(q.backTime&&(timeMinutes(f.backTime)<q.backTime[0]||timeMinutes(f.backTime)>q.backTime[1]))return false;
     if(q.arrival?.length&&!q.arrival.includes('13'))return false;
     if(q.airlineOut?.length&&!q.airlineOut.includes(f.outbound))return false;
     if(q.airlineBack?.length&&!q.airlineBack.includes(f.back))return false;
-    if(q.moscow?.length&&![f.outAirport,f.backAirport].every(airport=>q.moscow.includes(airport.slice(-3))))return false;
+    if(q.moscow?.length&&![f.outAirport,f.backAirport].some(airport=>q.moscow.includes(airport.slice(-3))))return false;
     if(q.destination?.length&&!q.destination.includes('AYT'))return false;
     if(q.cabin==='business')return false;
-    const backParts=f.backDuration.match(/(?:(\d+) ч)?\s*(?:(\d+) м)?/);
-    if(q.maxFlight!==undefined&&Math.max(310,Number(backParts[1]||0)*60+Number(backParts[2]||0))>q.maxFlight)return false;
+    if (q.maxFlight !== undefined && Math.max(durationMinutes(f.outDuration || '5 ч 10 м'), durationMinutes(f.backDuration)) > q.maxFlight) return false;
     if (q.confirmation === 'quick') return false;
     if (q.connections.length && !q.connections.includes(f.transfer ? 'one' : 'direct')) return false;
     if (q.duration.length && f.transfer) {
-      const hours = Number(f.transfer.split(' ')[0]);
+      const hours = durationMinutes(f.transfer) / 60;
       if (!q.duration.includes(hours < 3 ? 'short' : hours < 6 ? 'medium' : hours < 12 ? 'long' : 'longest')) return false;
     }
     if (q.duration.length && !f.transfer) return false;
     if (q.flightType.length && !q.flightType.includes('regular')) return false;
     const e = state.flightExtras[f.id];
-    if (q.baggage !== 'all' && !(e.baggageOut && e.baggageBack)) return false;
+    const minimumBaggage = q.baggage === '20kg' ? 20 : 1;
+    if (q.baggage !== 'all' && baggageAllowances(f, e).some(weight => weight < minimumBaggage)) return false;
     return true;
   });
 }

@@ -57,62 +57,72 @@
   .mobile-filter-open:focus-visible, .mobile-filter-clear:focus-visible { outline-color: white; outline-offset: -2px; }
   .mobile-filter-chip:focus-visible, .mobile-flight-screen .step:focus-visible { outline-offset: -2px; }
   .mobile-flight-screen .flight-card { display: block; min-height: 0; }
-  .mobile-flight-screen .flight-card-main { padding: 12px; gap: 12px; }
-  .mobile-flight-screen .flight-leg { gap: 8px; }
-  .mobile-flight-screen .airline-line { font-size: 12px; line-height: 14px; }
-  .mobile-flight-screen .airline-line > span { overflow: hidden; text-overflow: ellipsis; }
-  .mobile-flight-screen .airline-logo { width: 20px; height: 20px; }
-  .mobile-flight-screen .flight-path { height: 54px; font-size: 12px; line-height: 14px; }
-  .mobile-flight-screen .flight-date, .mobile-flight-screen .airport { font-size: inherit; line-height: inherit; }
-  .mobile-flight-screen .flight-end.arrival { right: auto; }
-  .mobile-flight-screen .flight-time { font-size: 18px; line-height: 22px; }
-  .mobile-route-line {
-    position: absolute;
-    left: 56px;
-    right: 56px;
-    top: 25px;
-    height: 2px;
-    background: url('./assets/mobile/route.svg') center repeat-x;
-    --connection-inset: 24%;
-    --connection-width: 24%;
-  }
-  .mobile-route-line.connecting { background-image: url('./assets/mobile/route-before.svg'); }
-  .mobile-route-line.connecting::before {
-    content: '';
-    position: absolute;
-    left: var(--connection-inset);
-    width: var(--connection-width);
-    height: 2px;
-    background: url('./assets/mobile/route-after.svg') center repeat-x;
-  }
-  .flight-card[data-flight="s7-pegasus-long"] .mobile-route-line { --connection-inset: 14.5%; --connection-width: 43.5%; }
-  .flight-card[data-flight="s7-pegasus-longest"] .mobile-route-line { --connection-inset: 14.5%; --connection-width: 43.5%; }
-  .mobile-transfer-caption { position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
-  .mobile-flight-screen .flight-card[data-flight] .flight-leg .flight-duration {
-    top: 40px;
-    left: 50%;
+  .mobile-flight-screen .flight-card-main { width: 100%; padding: 12px; gap: 12px; text-align: left; }
+  .mobile-flight-screen .flight-badge + .flight-card-main { padding-top: 18px; }
+  .flight-details-trigger { border-radius: 8px 8px 0 0; }
+  .flight-details-trigger:focus-visible { outline-offset: -2px; }
+  .mobile-flight-screen .flight-leg { width: 100%; gap: 6px; }
+  .mobile-flight-screen .airline-line { height: auto; gap: 4px; font-size: 12px; line-height: 14px; white-space: normal; }
+  .mobile-flight-screen .airline-line > span > span { display: block; }
+  .mobile-flight-screen .airline-logo { width: 28px; height: 28px; flex: none; }
+  .flight-card-path {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 56px;
+    grid-template-rows: auto 20px 14px;
+    column-gap: 6px;
     font-size: 12px;
     line-height: 14px;
+    align-items: end;
   }
-  .mobile-flight-screen .baggage-badges { height: auto; flex-wrap: wrap; }
+  .flight-card-path > :nth-child(3n) { text-align: right; }
+  .flight-card-path > :last-child { grid-column: 3; text-align: right; }
+  .flight-card-path > strong { font-size: 16px; line-height: 20px; }
+  .flight-card-route-caption { text-align: center; }
+  .flight-card-route-line { display: flex; grid-area: 2 / 2 / 4 / 3; }
+  .flight-card-route-line > span {
+    display: flex;
+    flex: 1;
+    align-items: end;
+    height: 34px;
+    background: url('./assets/mobile/flight-line.svg') top left / 100% 20px no-repeat;
+  }
+  .flight-card-route-line > :last-child { justify-content: flex-end; }
+  .flight-card-route-line.connecting > :first-child { flex: 0 0 44px; background-image: url('./assets/mobile/flight-line-first.svg'); }
+  .flight-card-route-line.connecting > :nth-child(2) {
+    flex: 0 0 50px;
+    justify-content: center;
+    background-image: url('./assets/mobile/flight-line-stop.svg');
+  }
+  .flight-card-route-line.connecting > :last-child { background-image: url('./assets/mobile/flight-line-last.svg'); }
+  .flight-card-route-line.long-connection > :nth-child(2) { flex-basis: 58px; background-image: url('./assets/mobile/flight-line-stop-long.svg'); }
+  .flight-card-route-line.long-connection > :last-child { background-image: url('./assets/mobile/flight-line-last-short.svg'); }
   .mobile-flight-screen .flight-badge { left: 12px; top: -12px; }
-  .mobile-flight-screen .flight-extras { display: grid; grid-template-columns: minmax(0,1fr) minmax(106px,39.8%); gap: 4px; }
+  .mobile-flight-screen .flight-extras { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(max-content, 1fr); gap: 5px; }
+  .mobile-flight-screen .flight-extras.return-baggage { grid-template-columns: minmax(max-content, 54%) minmax(max-content, 1fr); }
   .mobile-flight-screen .flight-extras .extra-choice {
     width: auto;
-    min-height: 38px;
+    gap: 10px;
+    min-height: 40px;
     height: auto;
-    padding: 5px 5px 5px 8px;
+    padding: 6px 11px 6px 8px;
     font-size: 12px;
     line-height: 14px;
-    white-space: normal;
+    white-space: nowrap;
+    justify-content: space-between;
+    cursor: pointer;
   }
-  .mobile-flight-screen .flight-extras .extra-choice > span:first-of-type { flex: 1; width: auto; min-width: 0; }
-  .mobile-flight-screen .extra-price { white-space: nowrap; }
+  .mobile-flight-screen .flight-extras .extra-choice > span:first-of-type { width: auto; min-width: max-content; }
+  .mobile-flight-screen .flight-extras > .extra-choice:only-child { grid-column: 1 / -1; }
+  .mobile-flight-screen .extra-price { color: var(--grey); white-space: nowrap; }
   .mobile-flight-screen .flight-offer { border-left: 0; border-top: 1px solid var(--line); padding: 12px; gap: 12px; }
-  .mobile-flight-screen .offer-info { flex-flow: row wrap; gap: 8px; font-size: 12px; line-height: 14px; }
-  .mobile-flight-screen .offer-info > div { align-items: center; }
-  .mobile-flight-screen .offer-buttons { flex-direction: row; justify-content: space-between; align-items: center; }
-  .mobile-card-details { display: flex; align-items: center; gap: 2px; color: var(--grey); font-size: 12px; line-height: 14px; }
+  .flight-offer-info { display: flex; align-items: flex-start; gap: 4px; font-size: 12px; line-height: 14px; }
+  .flight-operator-mark { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--background); }
+  .flight-operator-mark.level { background: var(--lime); }
+  .flight-operator-mark.level img { transform: translateY(-1px); }
+  .mobile-flight-screen .offer-buttons { flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; }
+  .mobile-flight-screen .offer-price { display: block; white-space: nowrap; }
+  .flight-offer-cashback { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 14px; white-space: nowrap; }
+  .flight-offer-cashback img { width: 14px; height: 14px; }
   .mobile-flight-screen .flights-empty { gap: 12px; padding: 24px; }
   .mobile-flight-screen .flights-empty > div { gap: 2px; }
   .mobile-flight-screen .flights-empty h2 { font-size: 18px; line-height: 22px; }
@@ -353,9 +363,16 @@
   .mobile-payment-screen .success-copy, .mobile-payment-screen .success-page > .button { width: 100%; }
 }
 
+@media (max-width: 367px) {
+  .mobile-flight-screen .flight-extras,
+  .mobile-flight-screen .flight-extras.return-baggage { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 350px) {
-  .mobile-flight-screen .flight-extras > .extra-choice:first-child > img { display: none; }
-  .mobile-flight-screen .offer-buttons > .button { padding-inline: 8px; }
+  .flight-card-path { grid-template-columns: 49px minmax(0, 1fr) 49px; }
+  .flight-card-route-caption { font-size: 11px; }
+  .mobile-flight-screen .offer-buttons { gap: 6px; }
+  .mobile-flight-screen .offer-buttons > .button { padding-inline: 8px; font-size: 12px; }
   .mobile-flight-screen .flight-card .offer-price { font-size: 20px; }
   .mobile-order-dialog .route-stops > div > span:last-child { font-size: 14px; }
   .mobile-payment-screen .quarter-payments > div:first-child { padding-right: 12px; }
