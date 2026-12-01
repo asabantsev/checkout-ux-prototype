@@ -56,6 +56,20 @@
   .mobile-filter-clear { padding: 10px 10px 10px 4px; }
   .mobile-filter-open:focus-visible, .mobile-filter-clear:focus-visible { outline-color: white; outline-offset: -2px; }
   .mobile-filter-chip:focus-visible, .mobile-flight-screen .step:focus-visible { outline-offset: -2px; }
+  .mobile-flight-screen .flight-filter-loading { height: 32px; padding: 7px 12px; margin-bottom: 16px; }
+  .mobile-flight-screen .flight-filter-progress { margin-top: 4px; background: var(--background); border-radius: 2px; }
+  .mobile-flight-screen .flight-filter-progress img { display: none; }
+  .mobile-flight-screen .flight-filter-progress .flight-loading-fill { background: var(--lime); }
+  .mobile-flight-screen .flight-skeleton { grid-template-columns: minmax(0, 1fr); }
+  .mobile-flight-screen :is(.flight-skeleton-legs, .flight-skeleton-summary) { padding: 12px; gap: 12px; }
+  .mobile-flight-screen .flight-skeleton-summary { border-left: 0; border-top: 1px solid var(--line); }
+  .mobile-flight-screen .flight-skeleton-heading i:first-child { flex: none; width: 28px; height: 28px; }
+  .mobile-flight-screen .flight-skeleton-heading i:last-child { width: 70%; height: 28px; }
+  .mobile-flight-screen .flight-skeleton-route > i { width: 56px; height: 48px; }
+  .mobile-flight-screen .flight-skeleton-summary .flight-skeleton-heading { align-items: flex-start; }
+  .mobile-flight-screen .flight-skeleton-summary .flight-skeleton-heading i:last-child { flex: 1; height: 42px; }
+  .mobile-flight-screen .flight-skeleton-options i { flex: 1; width: auto; }
+  .mobile-flight-screen .flight-skeleton-price i:last-child { width: 52%; }
   .mobile-flight-screen .flight-card { display: block; min-height: 0; }
   .mobile-flight-screen .flight-card-main { width: 100%; padding: 12px; gap: 12px; text-align: left; }
   .mobile-flight-screen .flight-badge + .flight-card-main { padding-top: 18px; }
@@ -176,6 +190,7 @@
   }
   .mobile-dialog .filter-group::after { display: none; }
   .mobile-dialog .filter-heading, .mobile-dialog .filter-group h3, .mobile-filter-sheet h2 { font-size: 16px; line-height: 20px; }
+  .mobile-dialog .filter-section-header { font-size: 16px; line-height: 20px; }
   .mobile-dialog .airline-filter > span:first-of-type { flex: 1; }
   .mobile-filter-footer { padding: 0 12px max(12px,env(safe-area-inset-bottom)); }
   .mobile-filters-full .mobile-filter-footer { position: sticky; bottom: 0; background: var(--background); padding-top: 12px; margin-top: auto; }
@@ -364,11 +379,14 @@
 }
 
 @media (max-width: 367px) {
+  .mobile-flight-screen .flight-skeleton-options { flex-direction: column; }
+  .mobile-flight-screen .flight-skeleton-options i { flex: none; }
   .mobile-flight-screen .flight-extras,
   .mobile-flight-screen .flight-extras.return-baggage { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 350px) {
+  .mobile-flight-screen .flight-skeleton-summary .flight-skeleton-heading i:last-child { height: 56px; }
   .flight-card-path { grid-template-columns: 49px minmax(0, 1fr) 49px; }
   .flight-card-route-caption { font-size: 11px; }
   .mobile-flight-screen .offer-buttons { gap: 6px; }
@@ -377,4 +395,8 @@
   .mobile-order-dialog .route-stops > div > span:last-child { font-size: 14px; }
   .mobile-payment-screen .quarter-payments > div:first-child { padding-right: 12px; }
   .mobile-payment-screen .vanta-long { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 335px) {
+  .mobile-flight-screen .flight-skeleton-leg:last-child .flight-skeleton-heading i:last-child { height: 42px; }
 }

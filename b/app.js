@@ -2,7 +2,7 @@ import { installLodgingInfo } from './lodging-info.js?v=mobile-sheet';
 import { assets } from './asset-map.js?v=sticky-modal-header';
 import { PAYMENT_INFO } from './payment-info.js';
 import { FINANCE_DEFAULTS, FINANCE_METHODS, FINANCE_INFO, financeIcon, financeDetails } from './financing.js?v=mobile-payment';
-import { STEPS, ROUTES, FLIGHTS, PRESETS, VEHICLES, CHEAPEST_VEHICLE_INDEX, DEFAULT_TRANSFER_COST, WISHES, COUNTRIES, DEMO_PROMO, priceCheckSeconds, transferSelected, transferCost, sameDocument, presetOwner, freshState, selectedFlight, cardTotal, totals, matchingFlights, bookingErrors, BAGGAGE_PRICE, baggageOptions, baggageAllowances, baggageAdditions, arrivesNextDay, returnStopover, STOPOVER_AIRPORT } from './model.js?v=live-filter-prices';
+import { STEPS, ROUTES, FLIGHTS, PRESETS, VEHICLES, CHEAPEST_VEHICLE_INDEX, DEFAULT_TRANSFER_COST, WISHES, COUNTRIES, DEMO_PROMO, priceCheckSeconds, transferSelected, transferCost, sameDocument, presetOwner, freshState, selectedFlight, cardTotal, totals, matchingFlights, bookingErrors, BAGGAGE_PRICE, baggageOptions, baggageAllowances, baggageAdditions, arrivesNextDay, returnStopover, STOPOVER_AIRPORT, flightLegType } from './model.js?v=charter-flights';
 
 const KEY = 'level-travel-checkout-b-v1';
 let state = freshState();
@@ -43,6 +43,11 @@ let countryTypeahead = '';
 let countryTypedAt = 0;
 const app = document.querySelector('#app');
 const mobileViewport = matchMedia('(max-width: 767px)');
+const flightLoadingOperators = ['Level.Travel', 'Anex', 'Библио-Глобус'];
+const flightLoadingOperatorMs = 1300;
+const flightLoadingFiltersMs = 2800;
+const flightLoadingResultsMs = flightLoadingOperators.length * flightLoadingOperatorMs;
+let flightLoadingStartedAt = null;
 const mobileFlights = () => ui.step === 0 && !ui.success && mobileViewport.matches;
 const mobileBooking = () => ui.step === 1 && mobileViewport.matches;
 const mobileServices = () => ui.step === 2 && mobileViewport.matches;
@@ -121,6 +126,12 @@ function header() {
   return `<header class="site-header" data-node-id="16169:24129">${img('booking-header','imgLogoEngOneLineFull','logo','Level.Travel')}<div class="checkout-header-items">${[['imgMessenger','Помощь 24/7'],['imgSearch','Новый поиск'],['imgProfile','Профиль']].map(([asset,label]) => `<span>${img('booking-header',asset,'icon')}${label}</span>`).join('')}</div></header>`;
 }
 const defaultFlightFilters = freshState().filters;
+function filterChanged(filters, key) {
+  return JSON.stringify(filters[key]) !== JSON.stringify(defaultFlightFilters[key]);
+}
+function resetFilterButton(key, title) {
+  return `<button type="button" class="filter-section-reset" data-action="reset-filter-section" data-filter-key="${key}" aria-label="Сбросить фильтр «${title}»" ${filterChanged(activeFilters(), key) ? '' : 'hidden'}>Сбросить</button>`;
+}
 function flightsForFilter(filters, group, value) {
   const selected = Array.isArray(defaultFlightFilters[group]) ? [value] : value;
   return matchingFlights({ ...state, filters: { ...filters, [group]: selected } });
@@ -138,6 +149,9 @@ function checkRow(group, value, label, type = 'checkbox', icon = '') {
 }
 function refreshFilterPrices() {
   const filters = activeFilters();
+  for (const button of app.querySelectorAll('.filter-section-reset')) {
+    button.hidden = !filterChanged(filters, button.dataset.filterKey);
+  }
   for (const input of app.querySelectorAll('.filters input[data-filter], .mobile-filter-sheet input[data-filter]')) {
     const price = input.closest('.filter-choice').querySelector('.filter-price');
     price.textContent = lowestFlightPrice(flightsForFilter(filters, input.dataset.filter, input.value));
@@ -172,7 +186,7 @@ function expandedFilters() {
         ? img('filter-time',asset,'filter-airline-logo')
         : airlineImage(value,'filter-airline-logo'))).join('');
     }
-    return `<section class="extra-filter"><button type="button" class="filter-heading" data-action="filter-toggle" data-filter-key="${key}" data-focus="filter-heading-${key}" aria-expanded="${open}" aria-controls="filter-content-${key}">${title}${img('filter-time',open?'imgChevron1':'imgChevron','small-chevron')}</button><div class="extra-filter-content" id="filter-content-${key}" ${open?'':'hidden'}>${content}</div></section>`;
+    return `<section class="extra-filter"><div class="filter-section-header"><button type="button" class="filter-heading" data-action="filter-toggle" data-filter-key="${key}" data-focus="filter-heading-${key}" aria-expanded="${open}" aria-controls="filter-content-${key}">${title}${img('filter-time',open?'imgChevron1':'imgChevron','small-chevron')}</button>${resetFilterButton(key,title)}</div><div class="extra-filter-content" id="filter-content-${key}" ${open?'':'hidden'}>${content}</div></section>`;
   }).join('');
 }
 const QUICK_FILTERS = { baggage: 'С багажом', connections: 'Пересадки' };
@@ -182,17 +196,17 @@ function quickFilterRows(key) {
     : checkRow('connections','direct','Прямой перелёт') + checkRow('connections','one','1 пересадка');
 }
 function filters() {
-  const group = (title, content, extra = '') => `<section class="filter-group"><h3>${title}</h3>${content}${extra}</section>`;
+  const group = (key, title, content, extra = '') => `<section class="filter-group"><div class="filter-section-header"><h3>${title}</h3>${resetFilterButton(key,title)}</div>${content}${extra}</section>`;
   const banner = ui.banner ? `<div class="flight-banner"><button type="button" class="banner-body" data-action="flight-info" data-focus="flight-info"><span>Что такое регулярные, чартертные и блочные рейсы?</span>${img('flight-filters','imgPlane','banner-plane')}</button><button type="button" class="banner-close" data-action="dismiss-banner" aria-label="Скрыть подсказку">${img('flight-filters','imgXMark')}</button></div>` : '';
   return `<aside class="filters" aria-label="Фильтры перелётов" data-node-id="15961:64404">
-    ${group('Скорость подтверждения', checkRow('confirmation','instant','Моментальное подтверждение','radio') + checkRow('confirmation','quick','Быстрое подтверждение','radio') + checkRow('confirmation','all','Все туры','radio'))}
-    ${group('Туроператор',checkRow('operator','Level.Travel','Level.Travel') + checkRow('operator','Biblio Globus','Библио Глобус'))}
-    ${group('Пересадки',quickFilterRows('connections'))}
-    ${group('Длительность пересадок',[['short','до 3 часов'],['medium','от 3 до 6 часов'],['long','от 6 до 12 часов'],['longest','больше 12 часов']].map(v=>checkRow('duration',...v)).join(''))}
-    ${group('Тип рейса',checkRow('flightType','block','Блочный рейс')+checkRow('flightType','regular','Регулярный рейс'),ui.mobileFilters ? banner : '')}
+    ${group('confirmation','Скорость подтверждения', checkRow('confirmation','instant','Моментальное подтверждение','radio') + checkRow('confirmation','quick','Быстрое подтверждение','radio') + checkRow('confirmation','all','Все туры','radio'))}
+    ${group('operator','Туроператор',checkRow('operator','Level.Travel','Level.Travel') + checkRow('operator','Biblio Globus','Библио Глобус'))}
+    ${group('connections','Пересадки',quickFilterRows('connections'))}
+    ${group('duration','Длительность пересадок',[['short','до 3 часов'],['medium','от 3 до 6 часов'],['long','от 6 до 12 часов'],['longest','больше 12 часов']].map(v=>checkRow('duration',...v)).join(''))}
+    ${group('flightType','Тип рейса',checkRow('flightType','block','Блочный рейс')+checkRow('flightType','regular','Регулярный рейс')+checkRow('flightType','charter','Чартерный рейс'),ui.mobileFilters ? banner : '')}
     ${!ui.mobileFilters && banner ? `${banner}<div class="filter-divider" aria-hidden="true"></div>` : ''}
-    ${group('С багажом',quickFilterRows('baggage'))}
-    ${group('Трансфер',checkRow('transfer','all','Все','radio')+checkRow('transfer','included','Трансфер включен','radio')+checkRow('transfer','paid','Доступен платный трансфер','radio'))}
+    ${group('baggage','С багажом',quickFilterRows('baggage'))}
+    ${group('transfer','Трансфер',checkRow('transfer','all','Все','radio')+checkRow('transfer','included','Трансфер включен','radio')+checkRow('transfer','paid','Доступен платный трансфер','radio'))}
     ${expandedFilters()}
   </aside>`;
 }
@@ -203,7 +217,7 @@ function mobileFilterDialog() {
   const reset = `<button type="button" class="mobile-filter-reset" data-action="reset-mobile-filters" data-focus="mobile-filter-reset">Сбросить</button>`;
   const title = `<h2 id="mobile-filter-title">${full ? 'Фильтры' : QUICK_FILTERS[kind]}</h2>`;
   const apply = `<button type="button" class="button primary" data-action="apply-mobile-filters" data-focus="apply-mobile-filters" aria-live="polite">${mobileFilterResultLabel()}</button>`;
-  return `<dialog class="mobile-dialog ${full ? 'mobile-filters-full' : 'mobile-bottom-sheet mobile-filter-sheet'}" aria-labelledby="mobile-filter-title"><div class="modal-pane">${full ? `<header class="mobile-dialog-header">${reset}${title}${mobileClose('Закрыть фильтры','close-mobile-filters')}</header>${filters()}` : `${mobileSheetHandle}<section class="filter-group"><header>${title}${reset}</header>${quickFilterRows(kind)}</section>`}<div class="mobile-filter-footer">${apply}</div></div></dialog>`;
+  return `<dialog class="mobile-dialog ${full ? 'mobile-filters-full' : 'mobile-bottom-sheet mobile-filter-sheet'}" aria-labelledby="mobile-filter-title"><div class="modal-pane">${full ? `<header class="mobile-dialog-header">${reset}${title}${mobileClose('Закрыть фильтры','close-mobile-filters')}</header>${filters()}` : `${mobileSheetHandle}<section class="filter-group"><header class="filter-section-header">${title}${resetFilterButton(kind,QUICK_FILTERS[kind])}</header>${quickFilterRows(kind)}</section>`}<div class="mobile-filter-footer">${apply}</div></div></dialog>`;
 }
 function mobileFilterResultLabel() {
   const count = matchingFlights({ ...state, filters: ui.mobileFilters.draft }).length;
@@ -219,6 +233,7 @@ function airlineImage(airline, cls = 'airline-logo') {
   if (airline === 'Аэрофлот') return `<img src="./assets/mobile/aeroflot.png" class="${cls}" alt="Аэрофлот">`;
   return airline === 'S7' ? img('flight-card','imgAirlineLogo',cls,'S7 Airlines') : airline === 'Победа' ? img('flight-second','imgAirlineLogo',cls,'Победа') : img('flight-card','imgAirlineLogo1',cls,'Pegasus Airlines');
 }
+const FLIGHT_TYPE_LABELS = { regular: 'Регулярный', charter: 'Чартерный', block: 'Блочный' };
 function flightLeg(f, back, extras) {
   const airline = back ? f.back : f.outbound;
   const hand = back ? f.handBack : f.handOut;
@@ -233,7 +248,7 @@ function flightLeg(f, back, extras) {
   const note = earlyDeparture ? ' · Ранний вылет' : back && f.lateReturn ? ' · Поздний вылет' : '';
   return `<span class="flight-leg">
     <span class="airline-line">${airlineImage(airline)}<span>
-      <span>${back ? 'Обратно' : 'Туда'} ${airline === 'S7' ? 'S7 Airlines' : airline} · Регулярный · Эконом</span>
+      <span>${back ? 'Обратно' : 'Туда'} ${airline === 'S7' ? 'S7 Airlines' : airline} · ${FLIGHT_TYPE_LABELS[flightLegType(f, back)]} · Эконом</span>
       <span>Ручная кладь${hand ? ' ' + hand : ''} · ${baggageText(baggageWeight)}${note}</span>
     </span></span>
     <span class="flight-card-path">
@@ -293,8 +308,43 @@ function flightCard(f) {
   </article>`;
 }
 function flightResults() {
+  const elapsed = flightLoadingElapsed();
+  if (elapsed < flightLoadingResultsMs) return flightResultsLoading(elapsed);
   const flights=matchingFlights(state);
   return flights.length ? flights.map(flightCard).join('') : `<section class="flights-empty" aria-live="polite"><div><h2>Ни один перелет не попал под фильтры</h2><p>Под ваши фильтры не подошло ни одного предложения.<br>Поищите на другие даты или просто сбросьте фильтр</p></div><button type="button" class="button primary" data-action="reset-filters">Сбросить все фильтры</button></section>`;
+}
+function flightLoadingElapsed() {
+  return flightLoadingStartedAt === null ? Infinity : performance.now() - flightLoadingStartedAt;
+}
+function flightLoadingOperator(elapsed) {
+  return flightLoadingOperators[Math.min(Math.floor(elapsed / flightLoadingOperatorMs), flightLoadingOperators.length - 1)];
+}
+function flightFiltersLoading(elapsed) {
+  return `<section class="flight-filter-loading" data-flight-filter-loading><p role="status">Загружаем фильтры</p><div class="flight-filter-progress" aria-hidden="true"><img src="./assets/flight-loading-track.svg" alt=""><span class="flight-loading-fill" style="--duration:${flightLoadingFiltersMs}ms;--elapsed:${elapsed}ms"><img src="./assets/flight-loading-fill.svg" alt=""></span></div></section>`;
+}
+function flightResultsLoading(elapsed) {
+  const skeletonLeg = `<div class="flight-skeleton-leg"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-route"><i></i><i></i><i></i></div></div>`;
+  const skeletonCard = `<div class="flight-skeleton" aria-hidden="true"><div class="flight-skeleton-legs">${skeletonLeg.repeat(2)}</div><div class="flight-skeleton-summary"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-options"><i></i><i></i></div><div class="flight-skeleton-price"><i></i><i></i></div></div></div>`;
+  return `<div class="flight-results-loading" data-flight-results-loading><span class="flight-loading-fill" aria-hidden="true" style="--duration:${flightLoadingResultsMs}ms;--elapsed:${elapsed}ms"></span><p role="status">Получаем рейсы от <strong data-flight-loading-operator>${flightLoadingOperator(elapsed)}…</strong></p></div>${skeletonCard.repeat(3)}`;
+}
+function startFlightLoading() {
+  if (ui.step !== 0 || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+  flightLoadingStartedAt = performance.now();
+  flightLoadingOperators.slice(1).forEach((operator, index) => {
+    setTimeout(() => {
+      const label = app.querySelector('[data-flight-loading-operator]');
+      if (label) label.textContent = operator + '…';
+    }, flightLoadingOperatorMs * (index + 1));
+  });
+  setTimeout(() => {
+    const placeholder = app.querySelector('[data-flight-filter-loading]');
+    if (placeholder) placeholder.outerHTML = mobileFlights() ? mobileFlightFilters() : filters();
+  }, flightLoadingFiltersMs);
+  setTimeout(() => {
+    flightLoadingStartedAt = null;
+    const results = app.querySelector('[data-flight-results-loading]')?.parentElement;
+    if (results) results.innerHTML = flightResults();
+  }, flightLoadingResultsMs);
 }
 function saveSearchButton() {
   return `<button type="button" class="save-search" data-action="save-search" data-saved="${!!state.searchSaved}" aria-label="${state.searchSaved ? 'Убрать из избранного' : 'Сохранить поиск'}">
@@ -304,21 +354,26 @@ function saveSearchButton() {
     <span class="save-search-remove" aria-hidden="true">Убрать из избранного</span>
   </button>`;
 }
+function mobileFlightFilters() {
+  const defaults = freshState().filters;
+  const changed = key => JSON.stringify(state.filters[key]) !== JSON.stringify(defaults[key]);
+  const chip = (key,label) => {
+    const all = key === 'all';
+    const active = all ? Object.keys(defaults).some(changed) : changed(key);
+    const canClear = active && !all;
+    const open = `<button type="button" class="${canClear ? 'mobile-filter-open' : `mobile-filter-chip${active ? ' is-filtered' : ''}`}" data-action="open-mobile-filters" data-filter-key="${key}" data-focus="mobile-filter-${key}" aria-haspopup="dialog">${all ? mobileIcon(active ? 'filter-active' : 'filter') : ''}${label}${!all && !active ? mobileIcon('filter-chevron') : ''}</button>`;
+    if (!canClear) return open;
+    return `<div class="mobile-filter-chip is-filtered">${open}<button type="button" class="mobile-filter-clear" data-action="clear-quick-filter" data-filter-key="${key}" aria-label="Сбросить фильтр «${label}»">${mobileIcon('filter-clear')}</button></div>`;
+  };
+  return `<div class="mobile-filter-chips">${chip('all','Фильтры')}${Object.entries(QUICK_FILTERS).map(([key,label]) => chip(key,label)).join('')}</div>`;
+}
 function flightsPage() {
-  if (mobileFlights()) {
-    const defaults = freshState().filters;
-    const changed = key => JSON.stringify(state.filters[key]) !== JSON.stringify(defaults[key]);
-    const chip = (key,label) => {
-      const all = key === 'all';
-      const active = all ? Object.keys(defaults).some(changed) : changed(key);
-      const canClear = active && !all;
-      const open = `<button type="button" class="${canClear ? 'mobile-filter-open' : `mobile-filter-chip${active ? ' is-filtered' : ''}`}" data-action="open-mobile-filters" data-filter-key="${key}" data-focus="mobile-filter-${key}" aria-haspopup="dialog">${all ? mobileIcon(active ? 'filter-active' : 'filter') : ''}${label}${!all && !active ? mobileIcon('filter-chevron') : ''}</button>`;
-      if (!canClear) return open;
-      return `<div class="mobile-filter-chip is-filtered">${open}<button type="button" class="mobile-filter-clear" data-action="clear-quick-filter" data-filter-key="${key}" aria-label="Сбросить фильтр «${label}»">${mobileIcon('filter-clear')}</button></div>`;
-    };
-    return `<div class="mobile-filter-chips">${chip('all','Фильтры')}${Object.entries(QUICK_FILTERS).map(([key,label]) => chip(key,label)).join('')}</div><div class="flights-list">${flightResults()}</div>`;
-  }
-  return `<div class="flights-layout"><div class="desktop-flight-filters">${saveSearchButton()}${filters()}</div><div class="flight-results">${tourPreview(false)}<div class="flights-list">${flightResults()}</div></div></div>`;
+  const elapsed = flightLoadingElapsed();
+  const mobile = mobileFlights();
+  const filterContent = elapsed < flightLoadingFiltersMs ? flightFiltersLoading(elapsed) : mobile ? mobileFlightFilters() : filters();
+  const resultContent = `<div class="flights-list">${flightResults()}</div>`;
+  if (mobile) return filterContent + resultContent;
+  return `<div class="flights-layout"><div class="desktop-flight-filters">${saveSearchButton()}${filterContent}</div><div class="flight-results">${tourPreview(false)}${resultContent}</div></div>`;
 }
 function cheapestFlight() {
   const flights = matchingFlights(state);
@@ -434,14 +489,28 @@ function summarySection(key, label, content, defaultOpen = ui.step === 3) {
 }
 function summaryTour(f, modal = false, showAll = false) {
   const transfer = f && (f.includedPrivateTransfer || (modal ? state.flightExtras[f.id].privateTransfer : transferSelected(state.services)));
-  const rows = [['imgTour','Тур от ' + (f?.operator || 'Level.Travel')],['imgPin','Анталья, Турция'],['imgCalendar','13 ноя, пт — 20 ноя, пт'],['imgInstant','Моментальное подтверждение'],['imgTourist','2 взрослых'],['imgInsurance','Страховка включена'],['imgTransfer',transfer ? 'Индивидуальный трансфер' : 'Групповой трансфер'],['imgHotel','7 ночей в отеле']];
+  const confirmationRow = ['imgInstant','Моментальное подтверждение'];
+  const hotelNightsRow = ['imgHotel','7 ночей в отеле'];
+  const rows = [
+    ['imgTour','Тур от ' + (f?.operator || 'Level.Travel')],
+    ['imgPin','Анталья, Турция'],
+    ['imgCalendar','13 ноя, пт — 20 ноя, пт'],
+    modal ? hotelNightsRow : confirmationRow,
+    ['imgTourist','2 взрослых'],
+    ['imgInsurance','Страховка включена'],
+    ['imgTransfer',transfer ? 'Индивидуальный трансфер' : 'Групповой трансфер'],
+    modal ? confirmationRow : hotelNightsRow,
+  ];
   const brief = !modal && !showAll && ui.step >= 1, more = sectionOpen('tour-more');
   const secondary = ([asset]) => ['imgTour','imgInstant','imgHotel'].includes(asset);
   const row = ([asset,text]) => `<div>${asset==='imgTransfer'&&transfer?img('modal-transfer','imgPrivateTransfer','icon'):icon(asset)}<strong>${text}</strong></div>`;
   return `<div class="summary-tour">${rows.filter(item=>!brief || !secondary(item)).map(row).join('')}${brief ? `<div id="summary-tour-more" class="summary-tour-more" ${more ? '' : 'hidden'}>${rows.filter(secondary).map(row).join('')}</div><button type="button" class="summary-show-all" data-action="tour-more" data-focus="tour-more" aria-expanded="${more}" aria-controls="summary-tour-more">${more ? 'Скрыть' : 'Показать всё'}${chevron(more)}</button>` : ''}</div>`;
 }
 const shortDuration = minutes => [Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' ч' : '', minutes % 60 ? minutes % 60 + ' м' : ''].filter(Boolean).join(' ');
-const regularFlightLabel = number => number ? `Регулярный рейс ${number}` : 'Регулярный рейс';
+function flightLabel(flight, back) {
+  const number = back ? flight.backNumber : flight.outboundNumber;
+  return FLIGHT_TYPE_LABELS[flightLegType(flight, back)] + ' рейс' + (number ? ' ' + number : '');
+}
 function summaryFlight(f, back) {
   const ctx = back ? 'summary-return' : 'summary-outbound';
   const hand = back ? f.handBack : f.handOut;
@@ -460,7 +529,7 @@ function summaryFlight(f, back) {
       : row('imgFrame',transfer,airport);
   }
   const airline = back ? f.back : f.outbound;
-  return `<div class="summary-flight"><div class="summary-airline">${airlineImage(airline,'summary-airline-logo')}<div><strong>${airline === 'S7' ? 'S7 Airlines' : airline}</strong><p class="muted">${regularFlightLabel(back ? f.backNumber : f.outboundNumber)} · Эконом · ${back && f.transfer ? '1 пересадка' : 'Прямой'} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div></div>${stop('imgPlane',back ? f.backTime : f.outTime,back ? airport : 'Москва, '+f.outAirport)}${connection}${stop('imgPlane1',back ? f.backArrival : f.outArrival,back ? 'Москва, '+f.backAirport : airport,back && arrivesNextDay(f) ? '21 ноя, сб' : date)}${row('imgCabin',`Ручная кладь${hand ? ' '+hand : ''}`,`1 место${hand ? ' до '+hand+'/чел.' : '/чел.'}${!back && hand ? ' не более 55x40x23 см' : ''}`)}<div class="summary-flight-row ${baggageWeight ? '' : 'pale'}">${baggageWeight?img(back?'modal-return':'modal-outbound','imgLuggage1','icon'):img(ctx,'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>`;
+  return `<div class="summary-flight"><div class="summary-airline">${airlineImage(airline,'summary-airline-logo')}<div><strong>${airline === 'S7' ? 'S7 Airlines' : airline}</strong><p class="muted">${flightLabel(f, back)} · Эконом · ${back && f.transfer ? '1 пересадка' : 'Прямой'} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div></div>${stop('imgPlane',back ? f.backTime : f.outTime,back ? airport : 'Москва, '+f.outAirport)}${connection}${stop('imgPlane1',back ? f.backArrival : f.outArrival,back ? 'Москва, '+f.backAirport : airport,back && arrivesNextDay(f) ? '21 ноя, сб' : date)}${row('imgCabin',`Ручная кладь${hand ? ' '+hand : ''}`,`1 место${hand ? ' до '+hand+'/чел.' : '/чел.'}${!back && hand ? ' не более 55x40x23 см' : ''}`)}<div class="summary-flight-row ${baggageWeight ? '' : 'pale'}">${baggageWeight?img(back?'modal-return':'modal-outbound','imgLuggage1','icon'):img(ctx,'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>`;
 }
 function touristsSummary() {
   return state.tourists.map(t=>`<div class="summary-person"><strong>${esc([t.firstName,t.lastName].filter(Boolean).join(' '))}</strong><p class="muted">${[t.gender ? t.gender === 'male' ? 'Муж.' : 'Жен.' : '',t.birth,t.passport,t.expiry].filter(Boolean).map(esc).join(' · ')}</p></div>`).join('');
@@ -666,7 +735,7 @@ function modalLeg(f,back) {
   const stopover = connection ? returnStopover(f) : null;
   const { city: stopCity, name: stopAirport } = STOPOVER_AIRPORT;
   return `<section class="panel modal-flight-leg"><div><h2>Перелёт ${back?'обратно':'туда'}</h2><p class="muted">${connection?'1 пересадка':'Прямой'} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div>${connection?routeSegment(startTime,clockText(stopover.arrival),'Анталья','Анталья, AYT',stopCity,stopAirport,shortDuration(stopover.firstLegMinutes))+`<div class="modal-connection">${img(ctx,'imgFrame1','icon')}<strong>Пересадка, ${f.transfer}</strong></div>`+routeSegment(clockText(stopover.departure),finishTime,stopCity,stopAirport,'Москва',f.backAirport,shortDuration(stopover.lastLegMinutes)):routeSegment(startTime,finishTime,back?'Анталья':'Москва',back?'Анталья, AYT':f.outAirport,back?'Москва':'Анталья',back?f.backAirport:'Анталья, AYT',back ? f.backDuration : f.outDuration || '5 ч 10 м')}
-  <div class="modal-flight-features"><div>${airlineImage(airline,'icon')}<strong>${airline==='S7'?'S7 Airlines':airline}</strong></div><div>${img(ctx,'imgPlane','icon')}<strong>${regularFlightLabel(back ? f.backNumber : f.outboundNumber)}</strong></div><div>${img(ctx,back?'imgFrame2':'imgFrame1','icon')}<strong>Класс: Эконом</strong></div><div>${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand?' '+hand:''}</strong><p class="muted">1 место${hand?' до '+hand+'/чел.':'/чел.'}${!back&&hand?' не более 55x40x23 см':''}</p></div></div><div class="${baggageWeight?'':'pale'}">${img(ctx,baggageWeight?'imgLuggage1':'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>${!canAddBaggage ? '' : `<div class="modal-baggage">${img(ctx,'imgLuggage1','icon')}<strong>Добавить багаж</strong><strong class="push-right">+ ${money(BAGGAGE_PRICE)}</strong>${switchButton(e[direction],'modal-baggage','Багаж '+(back?'обратно':'туда'),`data-id="${f.id}" data-direction="${direction}"`)}</div>`}</section>`;
+  <div class="modal-flight-features"><div>${airlineImage(airline,'icon')}<strong>${airline==='S7'?'S7 Airlines':airline}</strong></div><div>${img(ctx,'imgPlane','icon')}<strong>${flightLabel(f, back)}</strong></div><div>${img(ctx,back?'imgFrame2':'imgFrame1','icon')}<strong>Класс: Эконом</strong></div><div>${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand?' '+hand:''}</strong><p class="muted">1 место${hand?' до '+hand+'/чел.':'/чел.'}${!back&&hand?' не более 55x40x23 см':''}</p></div></div><div class="${baggageWeight?'':'pale'}">${img(ctx,baggageWeight?'imgLuggage1':'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>${!canAddBaggage ? '' : `<div class="modal-baggage">${img(ctx,'imgLuggage1','icon')}<strong>Добавить багаж</strong><strong class="push-right">+ ${money(BAGGAGE_PRICE)}</strong>${switchButton(e[direction],'modal-baggage','Багаж '+(back?'обратно':'туда'),`data-id="${f.id}" data-direction="${direction}"`)}</div>`}</section>`;
 }
 function modal() {
   if (!ui.modal) return '';
@@ -687,7 +756,9 @@ function modal() {
   }
   const f=FLIGHTS.find(f=>f.id===ui.modal), e=state.flightExtras[f.id];
   const mobile = mobileFlights();
-  const title = mobile ? `<header class="mobile-dialog-header"><h2 id="tour-modal-title">Детали заказа № 368175269</h2>${mobileClose('Закрыть детали заказа')}</header>${steps(0)}` : `<div class="tour-modal-header"><button type="button" class="modal-close" data-action="close-modal" aria-label="Закрыть детали тура">${img('modal-sticky-header','imgXMark')}</button>${steps(0)}</div><div class="page-heading"><h1 id="tour-modal-title">Детали тура</h1><p>№ 368175269</p></div>`;
+  const title = mobile
+    ? `<header class="mobile-dialog-header"><h2 id="tour-modal-title">Детали заказа № 368175269</h2>${mobileClose('Закрыть детали заказа')}</header>`
+    : `<header class="tour-modal-header"><h2 id="tour-modal-title">Детали заказа № 368175269</h2><button type="button" class="modal-close" data-action="close-modal" aria-label="Закрыть детали заказа">${img('modal-sticky-header','imgXMark')}</button></header>`;
   return `<dialog class="tour-modal${mobile ? ' mobile-dialog mobile-order-dialog' : ''}" aria-labelledby="tour-modal-title"><div class="modal-pane">${title}<div class="modal-layout"><div class="main-column">${modalLeg(f,false)}${modalLeg(f,true)}<section class="panel modal-transfer"><h2>Трансфер</h2><div>${img('modal-transfer',f.includedPrivateTransfer || e.privateTransfer ? 'imgPrivateTransfer' : 'imgTransfer','icon')}<div><strong>${f.includedPrivateTransfer ? 'Индивидуальный трансфер включен' : e.privateTransfer ? 'Индивидуальный трансфер добавлен' : 'Групповой трансфер включен'}</strong><p class="muted">Аэропорт – отель – аэропорт. От аэропорта до отеля около 1 ч 23 мин</p></div></div>${f.includedPrivateTransfer ? '' : `<div class="private-transfer-choice">${img('modal-transfer','imgPrivateTransfer','icon')}<div><strong>Добавить индивидуальный трансфер</strong><p class="muted">Быстрее, комфортнее и безопаснее группового. Идеально для поездки с ребенком</p></div><strong>+ ${money(quotedTransfer(f))}</strong>${switchButton(e.privateTransfer,'flight-transfer','Индивидуальный трансфер в деталях',`data-id="${f.id}"`)}</div>`}</section></div><aside class="order-sidebar">${mobile ? mobileOrderSummary(f) + `<button type="button" class="button primary next-button" data-action="choose-flight" data-id="${f.id}">Начать бронирование</button>` : summary({modalFlight:f})}</aside></div></div></dialog>`;
 }
 function successPage() {
@@ -851,11 +922,18 @@ app.addEventListener('click',event=>{
     return;
   }
   if (action === 'reset-mobile-filters') {
-    const { kind, draft } = ui.mobileFilters;
-    const defaults = freshState().filters;
-    if (kind === 'all') ui.mobileFilters.draft = defaults;
-    else draft[kind] = defaults[kind];
+    ui.mobileFilters.draft = freshState().filters;
     render();
+    return;
+  }
+  if (action === 'reset-filter-section') {
+    const key = control.dataset.filterKey;
+    activeFilters()[key] = structuredClone(defaultFlightFilters[key]);
+    if (!ui.mobileFilters) save();
+    render();
+    const scope = app.querySelector('dialog[open]') || app;
+    const next = scope.querySelector(`[data-focus="filter-heading-${key}"]`) || scope.querySelector(`[data-filter="${key}"]:checked, [data-filter="${key}"]`);
+    next?.focus({preventScroll:true});
     return;
   }
   if(action==='filter-toggle'){
@@ -1125,6 +1203,7 @@ mobileViewport.addEventListener('change',()=>{
 if(!Number.isFinite(state.priceCheckStartedAt)){state.priceCheckStartedAt=Date.now();save();}
 setInterval(()=>{const text=priceTimerText();app.querySelectorAll('[data-timer]').forEach(el=>{if(el.textContent!==text)el.textContent=text;});},250);
 routeFromUrl();
+startFlightLoading();
 if(new URLSearchParams(location.search).has('reset'))navigate(0,true);else render();
 
 installLodgingInfo(img,{viewport:mobileViewport,sheetHandle:mobileSheetHandle});
