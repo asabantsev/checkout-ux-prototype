@@ -14,6 +14,7 @@ export const VEHICLES = [
 ];
 export const CHEAPEST_VEHICLE_INDEX = VEHICLES.reduce((best, vehicle, index) => vehicle.price < VEHICLES[best].price ? index : best, 0);
 export const DEFAULT_TRANSFER_COST = VEHICLES[CHEAPEST_VEHICLE_INDEX].price * 2;
+export const STOPOVER_AIRPORT = { city: 'Стамбул', name: 'Сабиха Гёкчен, SAW', code: 'SAW' };
 export const FLIGHTS = [
   { id: 's7-pegasus', price: 189721, badge: 'Самый дешевый', outbound: 'S7', outboundNumber: 'S7 3739', outTime: '11:10', outArrival: '16:20', outAirport: 'Домодедово, DME', back: 'Pegasus Airlines', backType: 'charter', backNumber: 'PC 2003', backTime: '09:35', backArrival: '16:20', backAirport: 'Внуково, VKO', backDuration: '6 ч 45 м', transfer: '1 ч 20 мин', handOut: '10 кг', handBack: '3 кг', includedBaggageOut: 23 },
   { id: 'pobeda', price: 190280, badge: 'Самый дешевый прямой', outbound: 'Победа', outboundNumber: 'DP 839', outTime: '07:00', outArrival: '12:10', outAirport: 'Внуково, VKO', back: 'Победа', backNumber: 'DP 840', backTime: '12:50', backArrival: '17:40', backAirport: 'Внуково, VKO', backDuration: '4 ч 50 м', transfer: '', handOut: '', handBack: '' },
@@ -32,6 +33,16 @@ export const FLIGHTS = [
     outbound: 'Аэрофлот', outboundNumber: '', outTime: '10:55', outArrival: '16:30', outAirport: 'Шереметьево, SVO', outDuration: '5 ч 35 м',
     back: 'Аэрофлот', backNumber: '', backTime: '18:10', backArrival: '23:15', backAirport: 'Шереметьево, SVO',
     backDuration: '5 ч 5 м', transfer: '', handOut: '10 кг', handBack: '10 кг',
+  },
+  {
+    id: 'pegasus-two-connections', price: 204670,
+    outbound: 'Pegasus Airlines', outTime: '10:30', outArrival: '23:00', outAirport: 'Внуково, VKO', outDuration: '12 ч 30 м',
+    outStopovers: [
+      { airport: STOPOVER_AIRPORT, arrival: '14:50', departure: '17:45' },
+      { airport: { city: 'Анкара', name: 'Эсенбога, ESB', code: 'ESB' }, arrival: '18:50', departure: '22:00' },
+    ],
+    back: 'Pegasus Airlines', backTime: '14:25', backArrival: '19:20', backAirport: 'Внуково, VKO', backDuration: '4 ч 55 м',
+    handOut: '3 кг', handBack: '3 кг',
   },
 ];
 export const PRESETS = [
@@ -106,19 +117,26 @@ export function baggageAdditions(flight, extras) {
   return baggageOptions(flight).filter(({key}) => extras[key]).map(({label}) => [label, BAGGAGE_PRICE]);
 }
 
-const timeMinutes = time => time.split(':').reduce((hours, minutes) => 60 * Number(hours) + Number(minutes));
+export const timeMinutes = time => time.split(':').reduce((hours, minutes) => 60 * Number(hours) + Number(minutes));
 const durationMinutes = duration => {
   const [, hours = 0, minutes = 0] = duration.match(/(?:(\d+) ч)?\s*(?:(\d+) м)?/);
   return Number(hours) * 60 + Number(minutes);
 };
 export const arrivesNextDay = flight => flight.backArrival < flight.backTime;
 export const flightLegType = (flight, back) => (back ? flight.backType : flight.outType) || 'regular';
-export const STOPOVER_AIRPORT = { city: 'Стамбул', name: 'Сабиха Гёкчен, SAW', code: 'SAW' };
 export function returnStopover(flight) {
   const firstLegMinutes = 80;
   const layoverMinutes = durationMinutes(flight.transfer);
   const arrival = timeMinutes(flight.backTime) + firstLegMinutes;
   return { arrival, departure: arrival + layoverMinutes, firstLegMinutes, lastLegMinutes: durationMinutes(flight.backDuration) - layoverMinutes - firstLegMinutes };
+}
+export function flightStopovers(flight, back) {
+  if (!back) return (flight.outStopovers || []).map(({ airport, arrival, departure }) => ({
+    airport, arrival: timeMinutes(arrival), departure: timeMinutes(departure),
+  }));
+  if (!flight.transfer) return [];
+  const { arrival, departure } = returnStopover(flight);
+  return [{ airport: STOPOVER_AIRPORT, arrival, departure }];
 }
 export function transferSelected(services) {
   return !!services?.transfer && [services.toHotel, services.toAirport].some(index => Number.isInteger(index) && !!VEHICLES[index]);
@@ -161,12 +179,15 @@ export function matchingFlights(state) {
     if(q.cabin==='business')return false;
     if (q.maxFlight !== undefined && Math.max(durationMinutes(f.outDuration || '5 ч 10 м'), durationMinutes(f.backDuration)) > q.maxFlight) return false;
     if (q.confirmation === 'quick') return false;
-    if (q.connections.length && !q.connections.includes(f.transfer ? 'one' : 'direct')) return false;
-    if (q.duration.length && f.transfer) {
-      const hours = durationMinutes(f.transfer) / 60;
+    const outboundStops = flightStopovers(f, false);
+    const returnStops = flightStopovers(f, true);
+    const stopCount = Math.max(outboundStops.length, returnStops.length);
+    if (q.connections.length && !q.connections.includes(stopCount >= 2 ? 'two' : stopCount === 1 ? 'one' : 'direct')) return false;
+    if (q.duration.length) {
+      if (!stopCount) return false;
+      const hours = Math.max(...[...outboundStops, ...returnStops].map(({ arrival, departure }) => departure - arrival)) / 60;
       if (!q.duration.includes(hours < 3 ? 'short' : hours < 6 ? 'medium' : hours < 12 ? 'long' : 'longest')) return false;
     }
-    if (q.duration.length && !f.transfer) return false;
     if (q.flightType.length) {
       const nonRegular = [flightLegType(f, false), flightLegType(f, true)].filter(type => type !== 'regular');
       const types = nonRegular.length ? nonRegular : ['regular'];

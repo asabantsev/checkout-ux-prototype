@@ -75,10 +75,6 @@ main{padding-top:32px;padding-bottom:150px}
 .filters{background:white;padding:12px;border-radius:8px;display:flex;flex-direction:column;gap:12px;font-size:14px;line-height:16px}
 .filter-group{display:flex;flex-direction:column;gap:12px;padding-bottom:12px;position:relative}
 .filter-group::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--line)}
-.filter-group:has(+.flight-banner){padding-bottom:0}
-.filter-group:has(+.flight-banner)::after{display:none}
-.filter-divider{height:0;position:relative}
-.filter-divider::after{content:'';position:absolute;left:0;right:0;top:-1px;height:1px;background:var(--line)}
 .filter-group:first-child{gap:8px}
 .filter-group h3{font-size:14px;line-height:16px}
 .filter-section-header{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;line-height:16px}
@@ -88,11 +84,13 @@ main{padding-top:32px;padding-bottom:150px}
 .filter-choice>span:first-of-type{flex:1;min-width:0}
 .filter-price{color:var(--grey);white-space:nowrap}
 .filter-choice input{margin:0}
-.flight-banner{background:#eeffc2;border-radius:8px;position:relative;overflow:hidden}
-.banner-body{display:flex;align-items:center;gap:16px;width:100%;padding:0 20px 0 12px;font-size:14px;line-height:16px;font-weight:500;min-height:72px}
-.banner-body>span{flex:1;padding:12px 0}
-.banner-plane{width:72px;height:72px;object-fit:cover}
-.banner-close{position:absolute;right:8px;top:8px;width:12px;height:12px}
+.flight-list-section{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.flight-banner{background:#fff;border-radius:8px;position:relative;overflow:hidden}
+.banner-body{display:flex;align-items:center;gap:16px;width:100%;padding:0 36px 0 16px;min-height:72px}
+.banner-body>span{flex:1;padding-block:16px}
+.banner-body:focus-visible{outline-offset:-2px}
+.banner-plane{width:72px;height:72px;object-fit:cover;flex:none}
+.banner-close{position:absolute;right:4px;top:4px;width:32px;height:32px;display:grid;place-items:center;border-radius:8px}
 .banner-close img{width:12px;height:12px}
 .collapsed-filter{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:14px;line-height:16px;font-weight:500;padding-bottom:12px;position:relative}
 .collapsed-filter::after{content:'';position:absolute;left:0;right:0;bottom:0;height:1px;background:var(--line)}
@@ -114,15 +112,15 @@ main{padding-top:32px;padding-bottom:150px}
 .filter-range-input::-moz-range-thumb{pointer-events:auto;width:12px;height:12px;background:var(--orange);border-radius:50%;border:2px solid var(--orange);cursor:ew-resize}
 .filter-range-input:focus-visible{outline:0;z-index:2}
 .filter-range-input:focus-visible::-webkit-slider-thumb{outline:2px solid var(--pale);outline-offset:2px}
-.flight-results{display:flex;flex-direction:column;gap:32px}
+.flight-results{display:flex;flex-direction:column;gap:16px}
 .flights-empty{display:flex;flex-direction:column;align-items:center;gap:16px;background:white;border-radius:8px;padding:20px;text-align:center}
 .flights-empty>div{display:flex;flex-direction:column;gap:4px;width:100%}
 .flights-empty h2{font-size:28px;line-height:34px}
 .flights-empty p{font-size:16px;line-height:20px}
-.desktop-tour-preview{display:grid;grid-template-columns:486px 390px;background:white;border-radius:8px}
+.desktop-tour-preview{background:white;border-radius:8px}
 .desktop-tour-hotel,.desktop-tour-price{display:flex;justify-content:space-between;align-items:center;padding:16px}
 .desktop-tour-hotel{gap:8px}
-.desktop-tour-hotel h2{font-size:18px;line-height:22px}
+.desktop-tour-hotel h2,.banner-body>span{font-size:18px;line-height:22px;font-weight:500}
 .desktop-tour-hotel p{font-size:16px;line-height:20px}
 .desktop-tour-hotel .hotel-photo{width:40px;height:40px}
 .desktop-tour-price{border-left:1px solid var(--line);gap:12px}
@@ -145,7 +143,7 @@ main{padding-top:32px;padding-bottom:150px}
 .flight-results-loading .flight-loading-fill{background:var(--lime)}
 .flight-results-loading p{position:relative}
 @keyframes flight-loading-progress{to{transform:scaleX(1)}}
-.flight-skeleton{display:grid;grid-template-columns:486px 390px}
+.desktop-tour-preview,.desktop-flight-card,.flight-skeleton{display:grid;grid-template-columns:minmax(0,1fr) 360px}
 .flight-skeleton-legs,.flight-skeleton-summary{display:flex;flex-direction:column;gap:16px;padding:16px}
 .flight-skeleton-summary{border-left:1px solid var(--line)}
 .flight-skeleton-leg,.flight-skeleton-heading,.flight-skeleton-route{display:flex;gap:6px}
@@ -160,12 +158,11 @@ main{padding-top:32px;padding-bottom:150px}
 .flight-skeleton-route>i{width:48px;height:54px}
 .flight-skeleton-route>i:nth-child(2){flex:1}
 .flight-skeleton-options,.flight-skeleton-price{display:flex;gap:5px}
-.flight-skeleton-options i{width:160px;height:40px}
+.flight-skeleton-options i{flex:1;height:40px}
 .flight-skeleton-price{margin-top:auto;justify-content:space-between}
 .flight-skeleton-price i{width:100px;height:40px}
 .flight-skeleton-price i:last-child{width:180px}
-.flight-card{position:relative;border-radius:8px;background:white}
-.desktop-flight-card{display:grid;grid-template-columns:486px 390px}
+.flight-card{position:relative;border-radius:8px;background:white;scroll-margin-top:72px}
 .flight-card-main{display:flex;flex-direction:column;gap:16px;min-width:0;padding:16px}
 .flight-details-trigger{border-radius:8px}
 .flight-details-trigger:focus-visible{outline-offset:-2px}
@@ -182,16 +179,13 @@ main{padding-top:32px;padding-bottom:150px}
 .desktop-flight-card .flight-card-route-line > span{display:flex;flex:1;align-items:end;height:38px;background:url('./assets/desktop-flight-route.svg') top left/100% 22px no-repeat}
 .desktop-flight-card .flight-card-route-line > :last-child{justify-content:flex-end}
 .desktop-flight-card .flight-card-route-line.connecting > :first-child{flex:0 0 44px;background-image:url('./assets/desktop-flight-route-first.svg')}
-.desktop-flight-card .flight-card-route-line.connecting > :nth-child(2){flex:0 0 50px;justify-content:center;background-image:url('./assets/desktop-flight-route-stop.svg')}
+.desktop-flight-card .flight-card-route-line.connecting > .route-stop{flex:0 0 50px;justify-content:center;background-image:url('./assets/desktop-flight-route-stop.svg')}
 .desktop-flight-card .flight-card-route-line.connecting > :last-child{background-image:url('./assets/desktop-flight-route-last.svg')}
-.desktop-flight-card .flight-card-route-line.long-connection > :nth-child(2){flex-basis:58px}
+.desktop-flight-card .flight-card-route-line.long-connection > .route-stop{flex-basis:58px}
 .flight-badge{position:absolute;left:12px;top:-12px;padding:5px 10px;border-radius:8px;background:var(--lime);font-size:12px;line-height:14px;z-index:2}
-.flight-extras{display:grid;gap:5px}
-.extra-choice{display:flex;align-items:center;justify-content:space-between;gap:22px;padding:10px;border-radius:8px;background:var(--background);font-size:14px;line-height:16px;cursor:pointer}
-.desktop-flight-card .flight-extras{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
-.desktop-flight-card .flight-extras.return-baggage{grid-template-columns:53.2% minmax(0,1fr)}
-.desktop-flight-card .extra-choice{gap:8px;padding:6px 11px 6px 8px;white-space:nowrap}
-.extra-price{color:var(--grey);white-space:nowrap}
+.flight-transfer-option{display:flex;align-items:center;gap:8px;width:100%;min-height:40px;padding:6px 8px 6px 12px;border-radius:8px;background:var(--background);font-size:14px;line-height:16px}
+.flight-transfer-copy{display:flex;flex:1;flex-wrap:wrap;justify-content:space-between;gap:0 8px;min-width:0;white-space:nowrap}
+.flight-transfer-price{color:var(--grey)}
 .switch{height:24px;width:40px;min-width:40px;border-radius:12px;background:var(--line);display:block;padding:1.5px;flex-shrink:0}
 .switch>span{height:21px;width:21px;border-radius:50%;background:white;display:block;transform:translateX(0);transition:transform 120ms cubic-bezier(.23,1,.32,1)}
 .switch.is-on{background:var(--orange)}
@@ -468,8 +462,8 @@ main{padding-top:32px;padding-bottom:150px}
 .payment-info-modal h2{font-size:22px;line-height:26px}
 .payment-info-modal p{font-size:16px;line-height:20px}
 .payment-info-modal .modal-close{background:var(--background)}
-.desktop-tour-details{width:460px}
 .desktop-tour-details .summary-section,.desktop-tour-details .summary-total{padding-inline:0}
+.desktop-tour-details .summary-total{padding-block-end:0}
 .success-page{padding:32px 150px 150px;min-height:800px;display:flex;flex-direction:column;align-items:flex-start;gap:24px}
 .success-copy{width:708px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .success-check{width:100px;height:100px;position:relative;overflow:hidden}
@@ -494,7 +488,6 @@ main{padding-top:32px;padding-bottom:150px}
 .modal-flight-features>div:nth-child(4)>div{display:flex;flex-direction:column;gap:2px}
 .modal-flight-features>div:last-child>strong{padding:2px 0}
 .modal-flight-features>div{display:flex;align-items:flex-start;gap:8px}
-.modal-baggage{display:flex;align-items:center;gap:8px;padding-top:16px;background:url('./assets/modal-outbound-imgLine.svg') top left no-repeat}
 .push-right{margin-left:auto}
 .modal-transfer{display:flex;flex-direction:column;gap:16px}
 .modal-transfer>div{display:flex;align-items:flex-start;gap:8px}
@@ -516,7 +509,7 @@ main{padding-top:32px;padding-bottom:150px}
 .tour-modal:not(.mobile-order-dialog){--tour-details-header-height:64px;--tour-details-gutter:32px;width:1000px;max-width:100vw}
 .tour-modal:not(.mobile-order-dialog) > .modal-pane{padding-inline:var(--tour-details-gutter)}
 .tour-modal:not(.mobile-order-dialog) .modal-layout{grid-template-columns:minmax(0,1fr) 320px;gap:var(--tour-details-gutter)}
-.tour-modal:not(.mobile-order-dialog) :is(.modal-connection,.modal-flight-features,.modal-baggage,.private-transfer-choice){background-size:100% 1px}
+.tour-modal:not(.mobile-order-dialog) :is(.modal-connection,.modal-flight-features,.private-transfer-choice){background-size:100% 1px}
 .tour-modal-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;height:var(--tour-details-header-height);margin:-24px calc(-1 * var(--tour-details-gutter)) 16px;padding:0 calc(var(--tour-details-gutter) + 32px) 0 var(--tour-details-gutter);background:var(--background)}
 .tour-modal.is-scrolled .tour-modal-header{background:#fff;border-bottom:1px solid var(--line)}
 .tour-modal-header .modal-close{background:rgba(179,174,163,.16)}

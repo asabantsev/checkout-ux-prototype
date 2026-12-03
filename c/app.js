@@ -1,18 +1,23 @@
-import { installLodgingInfo } from './lodging-info.js?v=square-photos';
+import { installLodgingInfo } from './lodging-info.js?v=aligned-flight-updates';
 import { assets } from './asset-map.js?v=sticky-modal-header';
 import { PAYMENT_INFO } from './payment-info.js';
-import { FINANCE_DEFAULTS, FINANCE_METHODS, FINANCE_INFO, financeIcon, financeDetails } from './financing.js?v=complete';
-import { STEPS, ROUTES, FLIGHTS, PRESETS, VEHICLES, CHEAPEST_VEHICLE_INDEX, DEFAULT_TRANSFER_COST, WISHES, COUNTRIES, DEMO_PROMO, priceCheckSeconds, transferSelected, sameDocument, presetOwner, freshState, selectedFlight, cardTotal, totals, matchingFlights, bookingErrors } from './model.js?v=cheapest-transfer';
+import { FINANCE_DEFAULTS, FINANCE_METHODS, FINANCE_INFO, financeIcon, financeDetails } from './financing.js?v=mobile-checkout';
+import { STEPS, FLIGHTS, PRESETS, VEHICLES, CHEAPEST_VEHICLE_INDEX, DEFAULT_TRANSFER_COST, WISHES, COUNTRIES, DEMO_PROMO, priceCheckSeconds, transferSelected, sameDocument, presetOwner, freshState, selectedFlight, cardTotal, totals, matchingFlights, bookingErrors, baggageAllowances, baggageAdditions, arrivesNextDay, flightStopovers, flightLegType, timeMinutes } from './model.js?v=aligned-flight-updates';
 
 const KEY = 'level-travel-checkout-c-v1';
 let state = freshState();
 try {
   if (new URLSearchParams(location.search).has('reset')) sessionStorage.removeItem(KEY);
   const saved = JSON.parse(sessionStorage.getItem(KEY));
-  if (saved?.version === 1 && saved.buyer && saved.tourists?.length === 2 && saved.services && FLIGHTS.every(f => saved.flightExtras?.[f.id])) state = saved;
+  if (saved?.version === 1 && saved.buyer && saved.tourists?.length === 2 && saved.services && saved.flightExtras) {
+    state = { ...saved, flightExtras: { ...state.flightExtras, ...saved.flightExtras } };
+  }
 } catch { /* A clean session remains usable if browser storage is unavailable. */ }
 state.services = { ...freshState().services, ...state.services };
 state.filters = { ...freshState().filters, ...state.filters };
+if (typeof state.filters.operator === 'boolean') {
+  state.filters.operator = state.filters.operator ? ['Level.Travel'] : [];
+}
 const ui = { step: 0, modal: null, sections: { ...state.summarySections }, banner: true, pointsDraft: String(state.pointsDraft ?? (state.points || '')), paymentMethod: state.paymentMethod || 'sbp', card: { number: '', expiry: '', code: '' }, invalid: new Set() };
 ui.rewardsTab = state.rewardsTab === 'promo' ? 'promo' : 'points';
 ui.promoDraft = state.promoDraft || '';
@@ -37,7 +42,19 @@ const FIELD_ERRORS = {
 let countryTypeahead = '';
 let countryTypedAt = 0;
 const app = document.querySelector('#app');
-const money = value => new Intl.NumberFormat('ru-RU').format(value) + ' ₽';
+const mobileViewport = matchMedia('(max-width: 767px)');
+const flightLoadingOperators = ['Level.Travel', 'Anex', 'Библио-Глобус'];
+const flightLoadingOperatorMs = 1300;
+const flightLoadingFiltersMs = 2800;
+const flightLoadingResultsMs = flightLoadingOperators.length * flightLoadingOperatorMs;
+let flightLoadingStartedAt = null;
+const mobileFlights = () => ui.step === 0 && !ui.success && mobileViewport.matches;
+const mobileCheckout = () => ui.step === 1 && mobileViewport.matches;
+const activeFilters = () => ui.mobileFilters?.draft ?? state.filters;
+const mobileIcon = (asset, cls = '', alt = '') => `<img src="./assets/mobile/${asset}.svg" class="${cls}" alt="${alt}">`;
+const formatNumber = value => new Intl.NumberFormat('ru-RU').format(value);
+const money = value => formatNumber(value) + ' ₽';
+
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function img(context, name, cls = '', alt = '', extra = '') {
   const src = assets[context]?.[name];
@@ -47,6 +64,7 @@ function img(context, name, cls = '', alt = '', extra = '') {
 const icon = (name, cls = '') => img('booking-summary', name, `icon ${cls}`);
 const quotedTransfer = f => f.id===state.selected&&transferSelected(state.services) ? totals(state).additions.filter(([label])=>label.startsWith('Индивидуальный трансфер')).reduce((sum,[,price])=>sum+price,0) : DEFAULT_TRANSFER_COST;
 const quote = f => cardTotal(f,state.flightExtras[f.id],f.id===state.selected?state.services:undefined);
+const baggageText = weight => weight ? 'Багаж ' + weight + ' кг' : 'Багажа нет';
 const chevron = (open = false) => img('booking-summary', 'imgChevron', `chevron ${open ? 'up' : ''}`);
 const pending = name => `data-pending="${esc(name)}"`;
 const switchButton = (checked, action, label, props = '') => `<button type="button" class="switch ${checked ? 'is-on' : ''}" role="switch" aria-checked="${checked}" aria-label="${esc(label)}" data-action="${action}" data-focus="${action}-${esc(label)}" ${props}><span></span></button>`;
@@ -58,7 +76,7 @@ function routeFromUrl() {
   ui.step=ui.success?1:route&&state.selected?1:0;
 }
 function navigate(step, replace = false) {
-  ui.success=false;ui.modal=null;ui.countryMenu=null;ui.jointCountOpen=false;
+  ui.success=false;ui.modal=null;ui.mobileFilters=null;ui.countryMenu=null;ui.jointCountOpen=false;
   ui.step=checkedStep(step);
   const url=new URL(location.href);url.search=ui.step?'?step=checkout':'';
   history[replace?'replaceState':'pushState']({step:ui.step},'',url);
@@ -68,16 +86,46 @@ function steps(current = ui.step) {
   return `<nav class="steps" aria-label="Этапы бронирования">${STEPS.map((label, i) => `${i ? '<span class="step-divider" aria-hidden="true">/</span>' : ''}<button type="button" class="step ${i === current ? 'active' : i < current ? 'done' : ''}" data-action="step" data-step="${i}" ${i === current ? 'aria-current="step"' : ''} ${i > state.visited || i === current ? 'disabled' : ''}>${i < current ? img('steps-completed','imgCheckMark','done-mark') : ''}${label}</button>`).join('')}</nav>`;
 }
 function header() {
+  if (mobileFlights() || mobileCheckout()) return `<header class="site-header mobile-flight-header">${mobileIcon('logo','mobile-logo','Level.Travel')}<span>${mobileIcon('messenger')}Помощь 24/7</span></header>`;
   if (ui.step === 0) return `<header class="site-header flight-header" data-node-id="15961:64215">
     <div class="header-search-group">${img('flight-header', 'imgLogoEngOneLineFull', 'logo', 'Level.Travel')}<div class="header-search"><div class="header-tabs"><span class="selected">Туры</span><span>Отели</span></div><div class="search-static">${img('flight-header', 'imgSearch', 'icon')}<span>Анталья, Турция&nbsp; 13 ноя – 20 ноя&nbsp; 2 человека</span></div></div></div>
     <div class="header-items">${[['imgMessenger','Напишите нам'],['imgService','Сервисы'],['imgHeart','Мой список'],['imgHelp','Помощь']].map(([asset,label]) => `<div class="header-item">${img('flight-header', asset, 'header-icon')}<span>${label}</span>${asset === 'imgHeart' ? '<small class="list-count">3</small>' : ''}</div>`).join('')}<div class="header-item"><div class="cashback-head">876 ${img('flight-header','imgCashback','cashback-icon')}</div><span>Кешбэк</span></div><div class="avatar">${img('flight-header','imgSeagull','avatar-bird')}</div></div>
   </header>`;
   return `<header class="site-header" data-node-id="16169:24129">${img('booking-header','imgLogoEngOneLineFull','logo','Level.Travel')}<div class="checkout-header-items">${[['imgMessenger','Помощь 24/7'],['imgSearch','Новый поиск'],['imgProfile','Профиль']].map(([asset,label]) => `<span>${img('booking-header',asset,'icon')}${label}</span>`).join('')}</div></header>`;
 }
-function checkRow(group, value, label, price, type = 'checkbox') {
-  const current = state.filters[group];
-  const checked = Array.isArray(current) ? current.includes(value) : type === 'radio' ? current === value : !!current;
-  return `<label class="filter-choice"><input type="${type}" name="filter-${group}" data-filter="${group}" data-focus="filter-${group}-${value}" value="${value}" ${checked ? 'checked' : ''}><span>${label}</span><span class="filter-price">${money(price)}</span></label>`;
+const defaultFlightFilters = freshState().filters;
+function filterChanged(filters, key) {
+  return JSON.stringify(filters[key]) !== JSON.stringify(defaultFlightFilters[key]);
+}
+function resetFilterButton(key, title) {
+  return `<button type="button" class="filter-section-reset" data-action="reset-filter-section" data-filter-key="${key}" aria-label="Сбросить фильтр «${title}»" ${filterChanged(activeFilters(), key) ? '' : 'hidden'}>Сбросить</button>`;
+}
+function flightsForFilter(filters, group, value) {
+  const selected = Array.isArray(defaultFlightFilters[group]) ? [value] : value;
+  return matchingFlights({ ...state, filters: { ...filters, [group]: selected } });
+}
+function lowestFlightPrice(flights) {
+  return flights.length ? money(Math.min(...flights.map(quote))) : '—';
+}
+function checkRow(group, value, label, type = 'checkbox', icon = '') {
+  const filters = activeFilters();
+  const current = filters[group];
+  const checked = Array.isArray(current) ? current.includes(value) : current === value;
+  if (!checked && !flightsForFilter(defaultFlightFilters, group, value).length) return '';
+  const price = lowestFlightPrice(flightsForFilter(filters, group, value));
+  return `<label class="filter-choice${icon ? ' airline-filter' : ''}"><input type="${type}" name="filter-${group}" data-filter="${group}" data-focus="filter-${group}-${value}" value="${value}" ${checked ? 'checked' : ''}>${icon}<span>${label}</span><span class="filter-price">${price}</span></label>`;
+}
+function refreshFilterPrices() {
+  const filters = activeFilters();
+  for (const button of app.querySelectorAll('.filter-section-reset')) {
+    button.hidden = !filterChanged(filters, button.dataset.filterKey);
+  }
+  for (const input of app.querySelectorAll('.filters input[data-filter], .mobile-filter-sheet input[data-filter]')) {
+    const price = input.closest('.filter-choice').querySelector('.filter-price');
+    price.textContent = lowestFlightPrice(flightsForFilter(filters, input.dataset.filter, input.value));
+  }
+  const rangePrice = lowestFlightPrice(matchingFlights({ ...state, filters }));
+  for (const price of app.querySelectorAll('.range-caption .filter-price')) price.textContent = rangePrice;
 }
 const FILTER_TITLES={outTime:'Время вылета туда',backTime:'Время вылета обратно',arrival:'Дата прибытия туда',airlineOut:'Авиакомпания туда',airlineBack:'Авиакомпания обратно',moscow:'Аэропорты Москвы',destination:'Аэропорт Антальи',cabin:'Класс перелета',maxFlight:'Максимальное время полета'};
 const clockText = value => String(Math.floor(value/60)).padStart(2,'0')+':'+String(value%60).padStart(2,'0');
@@ -85,62 +133,221 @@ const plural = (n,one,few,many) => n%100>=11&&n%100<=14?many:n%10===1?one:n%10>=
 const durationText = value => {const d=Math.floor(value/1440),h=Math.floor(value%1440/60),m=value%60;return `${d?d+' '+plural(d,'день','дня','дней')+' ':''}${h} ${plural(h,'час','часа','часов')} ${m} ${plural(m,'минута','минуты','минут')}`;};
 function filterRange(key) {
   const bounds=key==='outTime'?[35,1210]:key==='backTime'?[265,1385]:[0,1730];
-  const values=key==='maxFlight'?[bounds[0],state.filters[key]]:state.filters[key];
+  const filters=activeFilters();
+  const values=key==='maxFlight'?[bounds[0],filters[key]]:filters[key];
   const text=key==='maxFlight'?durationText(values[1]):values.map(clockText).join(' — ');
-  return `<div class="range-caption"><span data-range-caption="${key}">${text}</span><span class="filter-price">${money(Math.min(...FLIGHTS.map(quote)))}</span></div><div class="filter-range" data-range-track="${key}" style="--start:${(values[0]-bounds[0])/(bounds[1]-bounds[0])*100}%;--end:${(values[1]-bounds[0])/(bounds[1]-bounds[0])*100}%">${(key==='maxFlight'?[1]:[0,1]).map(i=>`<input type="range" class="filter-range-input" data-range="${key}" data-end="${i}" data-focus="range-${key}-${i}" min="${bounds[0]}" max="${bounds[1]}" step="5" value="${values[i]}" aria-label="${FILTER_TITLES[key]}${key==='maxFlight'?'':i?' — до':' — от'}" aria-valuetext="${key==='maxFlight'?durationText(values[i]):clockText(values[i])}">`).join('')}</div>`;
+  return `<div class="range-caption"><span data-range-caption="${key}">${text}</span><span class="filter-price">${lowestFlightPrice(matchingFlights({ ...state, filters }))}</span></div><div class="filter-range" data-range-track="${key}" style="--start:${(values[0]-bounds[0])/(bounds[1]-bounds[0])*100}%;--end:${(values[1]-bounds[0])/(bounds[1]-bounds[0])*100}%">${(key==='maxFlight'?[1]:[0,1]).map(i=>`<input type="range" class="filter-range-input" data-range="${key}" data-end="${i}" data-focus="range-${key}-${i}" min="${bounds[0]}" max="${bounds[1]}" step="5" value="${values[i]}" aria-label="${FILTER_TITLES[key]}${key==='maxFlight'?'':i?' — до':' — от'}" aria-valuetext="${key==='maxFlight'?durationText(values[i]):clockText(values[i])}">`).join('')}</div>`;
 }
 function expandedFilters() {
   return Object.entries(FILTER_TITLES).map(([key,title])=>{
-    const open=!!ui.openFilters[key];let content='';
+    const open=ui.mobileFilters ? ui.mobileFilters.open[key] !== false : !!ui.openFilters[key];let content='';
     if(open){
       if(['outTime','backTime','maxFlight'].includes(key))content=filterRange(key);
-      else if(key==='arrival')content=checkRow(key,'13','13 ноя, пт',273151)+checkRow(key,'14','14 ноя, сб',210017);
-      else if(key==='moscow')content=checkRow(key,'DME','Домодедово, DME',273151)+checkRow(key,'VKO','Внуково, VKO',210017);
-      else if(key==='destination')content=checkRow(key,'AYT','Анталья, AYT',273151);
-      else if(key==='cabin')content=checkRow(key,'economy','Экономкласс',210462,'radio')+checkRow(key,'business','Бизнес-класс',532614,'radio');
-      else content=[['S7','S7 Airlines','imgAirlineLogo',273151],['Pegasus Airlines','Pegasus Airlines','imgAirlineLogo1',229050],['Победа','Победа','imgAirlineLogo2',237050]].map(([value,label,asset,price])=>`<label class="filter-choice airline-filter"><input type="checkbox" data-filter="${key}" data-focus="filter-${key}-${value}" value="${value}" ${state.filters[key].includes(value)?'checked':''}>${img('filter-time',asset,'filter-airline-logo')}<span>${label}</span><span class="filter-price">${money(price)}</span></label>`).join('');
+      else if(key==='arrival')content=checkRow(key,'13','13 ноя, пт')+checkRow(key,'14','14 ноя, сб');
+      else if(key==='moscow')content=checkRow(key,'DME','Домодедово, DME')+checkRow(key,'VKO','Внуково, VKO')+checkRow(key,'SVO','Шереметьево, SVO');
+      else if(key==='destination')content=checkRow(key,'AYT','Анталья, AYT');
+      else if(key==='cabin')content=checkRow(key,'economy','Экономкласс','radio')+checkRow(key,'business','Бизнес-класс','radio');
+      else content = [
+        ['S7','S7 Airlines','imgAirlineLogo'], ['Pegasus Airlines','Pegasus Airlines','imgAirlineLogo1'],
+        ['Победа','Победа','imgAirlineLogo2'], ['Аэрофлот','Аэрофлот',null],
+      ].map(([value,label,asset]) => checkRow(key, value, label, 'checkbox', asset
+        ? img('filter-time',asset,'filter-airline-logo')
+        : airlineImage(value,'filter-airline-logo'))).join('');
     }
-    return `<section class="extra-filter"><button type="button" class="filter-heading" data-action="filter-toggle" data-filter-key="${key}" data-focus="filter-heading-${key}" aria-expanded="${open}" aria-controls="filter-content-${key}">${title}${img('filter-time',open?'imgChevron1':'imgChevron','small-chevron')}</button><div class="extra-filter-content" id="filter-content-${key}" ${open?'':'hidden'}>${content}</div></section>`;
+    return `<section class="extra-filter"><div class="filter-section-header"><button type="button" class="filter-heading" data-action="filter-toggle" data-filter-key="${key}" data-focus="filter-heading-${key}" aria-expanded="${open}" aria-controls="filter-content-${key}">${title}${img('filter-time',open?'imgChevron1':'imgChevron','small-chevron')}</button>${resetFilterButton(key,title)}</div><div class="extra-filter-content" id="filter-content-${key}" ${open?'':'hidden'}>${content}</div></section>`;
   }).join('');
 }
+const QUICK_FILTERS = { baggage: 'С багажом', connections: 'Пересадки' };
+function quickFilterRows(key) {
+  return key === 'baggage'
+    ? checkRow('baggage','all','Все','radio') + checkRow('baggage','included','С багажом','radio') + checkRow('baggage','20kg','С багажом от 20 кг','radio')
+    : checkRow('connections','direct','Прямой перелёт') + checkRow('connections','one','1 пересадка') + checkRow('connections','two','2 пересадки');
+}
 function filters() {
-  const group = (title, content) => `<section class="filter-group"><h3>${title}</h3>${content}</section>`;
+  const group = (key, title, content) => `<section class="filter-group"><div class="filter-section-header"><h3>${title}</h3>${resetFilterButton(key,title)}</div>${content}</section>`;
   return `<aside class="filters" aria-label="Фильтры перелётов" data-node-id="15961:64404">
-    ${group('Скорость подтверждения', checkRow('confirmation','instant','Моментальное подтверждение',210462,'radio') + checkRow('confirmation','quick','Быстрое подтверждение',275614,'radio') + checkRow('confirmation','all','Все туры',210462,'radio'))}
-    ${group('Туроператор',checkRow('operator','level','Level.Travel',210462))}
-    ${group('Пересадки',checkRow('connections','direct','Прямой перелёт',210462)+checkRow('connections','one','1 пересадка',244614))}
-    ${group('Длительность пересадок',[['short','до 3 часов',275614],['medium','от 3 до 6 часов',275614],['long','от 6 до 12 часов',244614],['longest','больше 12 часов',254618]].map(v=>checkRow('duration',...v)).join(''))}
-    ${group('Тип рейса',checkRow('flightType','block','Блочный рейс',273151)+checkRow('flightType','regular','Регулярный рейс',210017))}
-    ${ui.banner ? `<div class="flight-banner"><button type="button" class="banner-body" data-action="flight-info" data-focus="flight-info"><span>Что такое регулярные, чартертные и блочные рейсы?</span>${img('flight-filters','imgPlane','banner-plane')}</button><button type="button" class="banner-close" data-action="dismiss-banner" aria-label="Скрыть подсказку">${img('flight-filters','imgXMark')}</button></div><div class="filter-divider" aria-hidden="true"></div>` : ''}
-    ${group('С багажом',checkRow('baggage','all','Все',210050,'radio')+checkRow('baggage','included','С багажом',229050,'radio')+checkRow('baggage','20kg','С багажом от 20 кг',237050,'radio'))}
-    ${group('Трансфер',checkRow('transfer','all','Все',210050,'radio')+checkRow('transfer','included','Трансфер включен',229050,'radio')+checkRow('transfer','paid','Доступен платный трансфер',237050,'radio'))}
+    ${group('confirmation','Скорость подтверждения', checkRow('confirmation','instant','Моментальное подтверждение','radio') + checkRow('confirmation','quick','Быстрое подтверждение','radio') + checkRow('confirmation','all','Все туры','radio'))}
+    ${group('operator','Туроператор',checkRow('operator','Level.Travel','Level.Travel') + checkRow('operator','Biblio Globus','Библио Глобус'))}
+    ${group('connections','Пересадки',quickFilterRows('connections'))}
+    ${group('duration','Длительность пересадок',[['short','до 3 часов'],['medium','от 3 до 6 часов'],['long','от 6 до 12 часов'],['longest','больше 12 часов']].map(v=>checkRow('duration',...v)).join(''))}
+    ${group('flightType','Тип рейса',checkRow('flightType','block','Блочный рейс')+checkRow('flightType','regular','Регулярный рейс')+checkRow('flightType','charter','Чартерный рейс'))}
+    ${group('baggage','С багажом',quickFilterRows('baggage'))}
+    ${group('transfer','Трансфер',checkRow('transfer','all','Все','radio')+checkRow('transfer','included','Трансфер включен','radio')+checkRow('transfer','paid','Доступен платный трансфер','radio'))}
     ${expandedFilters()}
   </aside>`;
+}
+const mobileSheetHandle = '<div class="mobile-sheet-handle" aria-hidden="true"></div>';
+function mobileFilterDialog() {
+  const { kind } = ui.mobileFilters;
+  const full = kind === 'all';
+  const reset = `<button type="button" class="mobile-filter-reset" data-action="reset-mobile-filters" data-focus="mobile-filter-reset">Сбросить</button>`;
+  const title = `<h2 id="mobile-filter-title">${full ? 'Фильтры' : QUICK_FILTERS[kind]}</h2>`;
+  const apply = `<button type="button" class="button primary" data-action="apply-mobile-filters" data-focus="apply-mobile-filters" aria-live="polite">${mobileFilterResultLabel()}</button>`;
+  return `<dialog class="mobile-dialog ${full ? 'mobile-filters-full' : 'mobile-bottom-sheet mobile-filter-sheet'}" aria-labelledby="mobile-filter-title"><div class="modal-pane">${full ? `<header class="mobile-dialog-header">${reset}${title}${mobileClose('Закрыть фильтры','close-mobile-filters')}</header>${filters()}` : `${mobileSheetHandle}<section class="filter-group"><header class="filter-section-header">${title}${resetFilterButton(kind,QUICK_FILTERS[kind])}</header>${quickFilterRows(kind)}</section>`}<div class="mobile-filter-footer">${apply}</div></div></dialog>`;
+}
+function mobileFilterResultLabel() {
+  const count = matchingFlights({ ...state, filters: ui.mobileFilters.draft }).length;
+  return `Показать ${count} ${plural(count,'рейс','рейса','рейсов')}`;
+}
+function mobileClose(label, action = 'close-modal') {
+  return `<button type="button" class="modal-close" data-action="${action}" data-focus="${action}" aria-label="${label}">${img('modal-sticky-header','imgXMark')}</button>`;
 }
 function lodging(compact = false) {
   return `<div class="lodging-details ${compact ? 'compact' : ''}"><button type="button" class="lodging-item" data-lodging-info="hotel" data-focus="hotel-${compact?'summary':'preview'}">${img('lodging','imgFrame','hotel-photo','Отель Ozkaymak Falez')}<div><span class="muted">Отель</span><strong>Ozkaymak Falez Hotel · 5 звёзд</strong></div></button><button type="button" class="lodging-item" data-lodging-info="room" data-focus="room-${compact?'summary':'preview'}">${img('lodging','imgFrame1','hotel-photo','Стандартный номер')}<div><span class="muted">Номер и питание</span><strong>Стандартный с видом на окрестности · Ультра всё включено</strong></div></button></div>`;
 }
 function airlineImage(airline, cls = 'airline-logo') {
+  if (airline === 'Аэрофлот') return `<img src="./assets/mobile/aeroflot.png" class="${cls}" alt="Аэрофлот">`;
   return airline === 'S7' ? img('flight-card','imgAirlineLogo',cls,'S7 Airlines') : airline === 'Победа' ? img('flight-second','imgAirlineLogo',cls,'Победа') : img('flight-card','imgAirlineLogo1',cls,'Pegasus Airlines');
 }
+const FLIGHT_TYPE_LABELS = { regular: 'Регулярный', charter: 'Чартерный', block: 'Блочный' };
+const connectionLabel = count => count ? `${count} ${plural(count, 'пересадка', 'пересадки', 'пересадок')}` : 'Прямой';
 function flightLeg(f, back, extras) {
-  const airline = back ? f.back : f.outbound, number = back ? f.backNumber : f.outboundNumber;
+  const airline = back ? f.back : f.outbound;
   const hand = back ? f.handBack : f.handOut;
-  const baggage = extras[back ? 'baggageBack' : 'baggageOut'];
-  const date = back ? '20 ноя, пт' : '13 ноя, пт';
+  const baggageWeight = baggageAllowances(f, extras)[Number(back)];
+  const shortDate = back ? '20 ноя' : '13 ноя';
   const earlyDeparture=Number((back?f.backTime:f.outTime).split(':')[0])<6;
-  return `<div class="flight-leg"><div class="airline-line">${airlineImage(airline)}<span>${airline === 'S7' ? 'S7 Airlines' : airline} · Регулярный рейс ${number}, эконом</span></div><div class="flight-path"><div class="flight-end"><span class="flight-date">${date}</span><strong class="flight-time">${back ? f.backTime : f.outTime}</strong><span class="airport">${back ? 'Турция, Анталья, AYT' : 'Москва, ' + f.outAirport}</span></div><div class="flight-end arrival"><span class="flight-date">${back && f.backNextDay ? '21 ноя, сб' : date}</span><strong class="flight-time">${back ? f.backArrival : f.outArrival}</strong><span class="airport">${back ? 'Москва, ' + f.backAirport : 'Турция, Анталья, AYT'}</span></div><div class="flight-route-line ${back && f.transfer ? 'connecting' : ''}">${img('flight-card','imgLine','route-line')}${back && f.transfer ? img(f.id==='s7-pegasus-longest'?'route-longest':f.id==='s7-pegasus-long'?'flight-long-path':'flight-card','imgLine1',f.id==='s7-pegasus-longest'?'connection-line longest':f.id==='s7-pegasus-long'?'connection-line long':'connection-line') : ''}${back && f.transfer ? `<span class="transfer-caption">Пересадка Стамбул ${f.transfer}</span>` : ''}</div><span class="flight-duration">${back ? f.backDuration : '5 ч 10 м'} в пути</span></div><div class="baggage-badges"><span>${img('flight-card','imgCabin','badge-icon')}Ручная кладь${hand ? ' ' + hand : ''}</span><span>${img('flight-card',baggage ? 'imgLuggage1' : 'imgLuggage','badge-icon')}${baggage ? 'Багаж 20 кг' : 'Багажа нет'}</span>${earlyDeparture?`<span class="early-departure">${img('early-departure','imgSunHaze','badge-icon')}Ранний вылет</span>`:''}</div></div>`;
+  const moscow = (back ? f.backAirport : f.outAirport).split(', ').at(-1);
+  const stopovers = flightStopovers(f, back);
+  const connection = connectionLabel(stopovers.length);
+  const connectionDetails = stopovers.map(({ airport, arrival, departure }) => `${airport.city} · ${shortDuration(departure - arrival)}`).join(', ');
+  const cities = back ? ['Анталья', 'Москва'] : ['Москва', 'Анталья'];
+  const airports = back ? ['AYT', moscow] : [moscow, 'AYT'];
+  const duration = back ? f.backDuration : f.outDuration || '5 ч 10 м';
+  const note = earlyDeparture ? ' · Ранний вылет' : back && f.lateReturn ? ' · Поздний вылет' : '';
+  return `<span class="flight-leg">
+    <span class="airline-line">${airlineImage(airline)}<span>
+      <span>${back ? 'Обратно' : 'Туда'} ${airline === 'S7' ? 'S7 Airlines' : airline} · ${FLIGHT_TYPE_LABELS[flightLegType(f, back)]} · Эконом</span>
+      <span>Ручная кладь${hand ? ' ' + hand : ''} · ${baggageText(baggageWeight)}${note}</span>
+    </span></span>
+    <span class="flight-card-path">
+      <span class="muted">${shortDate}</span>
+      <span class="flight-card-route-caption muted" title="${connectionDetails || connection}">${duration} в пути · ${connection}</span>
+      <span class="muted">${back && arrivesNextDay(f) ? '21 ноя' : shortDate}</span>
+      <strong>${back ? f.backTime : f.outTime}</strong>
+      <span class="flight-card-route-line${stopovers.length ? ' connecting' : ''}${stopovers.length > 1 ? ' multiple-connections' : ''}${back && f.id === 's7-pegasus-longest' ? ' long-connection' : ''}">
+        <span>${airports[0]}</span>${stopovers.map(({ airport }, index) => `${index ? '<span aria-hidden="true"></span>' : ''}<span class="route-stop">${airport.code}</span>`).join('')}<span>${airports[1]}</span>
+      </span>
+      <strong>${back ? f.backArrival : f.outArrival}</strong>
+      <span class="muted">${cities[0]}</span><span class="muted">${cities[1]}</span>
+    </span>
+  </span>`;
 }
 function flightCard(f) {
   const e = state.flightExtras[f.id];
-  return `<article class="flight-card" data-flight="${f.id}" data-node-id="${f.id === FLIGHTS[0].id ? '16024:2985' : f.id === FLIGHTS[1].id ? '15961:65732' : ''}">${f.badge ? `<span class="flight-badge">${f.badge}</span>` : ''}<div class="flight-card-main">${flightLeg(f,false,e)}${flightLeg(f,true,e)}<div class="flight-extras"><div class="extra-choice">${img('flight-card','imgIcon','extra-icon')}<span>Индивидуальный трансфер</span><span class="extra-price">+ ${money(quotedTransfer(f))}</span>${switchButton(e.privateTransfer,'flight-transfer','Индивидуальный трансфер '+f.id,`data-id="${f.id}"`)}</div><div class="extra-choice">${img('flight-card','imgLuggage1','extra-icon')}<span>Багаж</span><span class="extra-price">+ 9 180 ₽</span>${switchButton(e.baggageOut && e.baggageBack,'flight-baggage','Багаж '+f.id,`data-id="${f.id}"`)}</div></div></div><div class="flight-offer"><div class="offer-info"><strong class="offer-price">${money(quote(f))}</strong>${[['imgIcon1','Тур от Level.Travel'],['imgIcon2','7 ночей в отеле'],['imgTransfer',e.privateTransfer ? 'Индивидуальный трансфер' : 'Групповой трансфер'],['imgInsurance','Медицинская страховка'],['imgIcon3','Моментальное подтверждение'],['imgCashback','Кешбэк + 1 784']].map(([asset,text])=>`<div>${img('flight-card',asset==='imgTransfer'&&e.privateTransfer?'imgIcon':asset,'offer-icon')}<span>${text}</span></div>`).join('')}</div><div class="offer-buttons"><button type="button" class="button secondary small" data-action="details" data-id="${f.id}" data-focus="details-${f.id}">Детали тура</button><button type="button" class="button primary small" data-action="choose-flight" data-id="${f.id}">Начать бронирование</button></div></div></article>`;
+  const mobile = mobileFlights();
+  const privateTransfer = f.includedPrivateTransfer || e.privateTransfer;
+  const transferOption = f.includedPrivateTransfer ? '' : `<button type="button" class="flight-transfer-option" role="switch"
+    aria-checked="${e.privateTransfer}" aria-label="Индивидуальный трансфер" aria-describedby="flight-transfer-price-${f.id}"
+    data-action="flight-transfer" data-id="${f.id}" data-focus="flight-transfer-${f.id}">
+    <span class="flight-transfer-copy">
+      <span>Индивидуальный трансфер</span>
+      <span class="flight-transfer-price" id="flight-transfer-price-${f.id}">+ ${money(quotedTransfer(f))}</span>
+    </span>
+    <span class="switch${e.privateTransfer ? ' is-on' : ''}" aria-hidden="true"><span></span></span>
+  </button>`;
+  const operator = f.operator || 'Level.Travel';
+  const operatorIcon = f.operator ? 'biblio' : 'level';
+  const transfer = privateTransfer ? 'Индивидуальный трансфер' : 'Групповой трансфер включен';
+  const price = quote(f);
+  return `<article class="flight-card${mobile ? '' : ' desktop-flight-card'}" id="flight-${f.id}" data-flight="${f.id}">
+    ${f.badge ? `<span class="flight-badge">${f.badge}</span>` : ''}
+    <button type="button" class="flight-card-main flight-details-trigger" data-action="details" data-id="${f.id}" data-focus="details-${f.id}" aria-label="Детали заказа: ${f.outbound}, ${f.outTime}; обратно ${f.back}, ${f.backTime}">
+      ${flightLeg(f,false,e)}${flightLeg(f,true,e)}
+    </button>
+    <div class="flight-offer">
+      <div class="flight-offer-info"><span class="flight-operator-mark ${operatorIcon}">${!mobile && operatorIcon === 'level'
+        ? '<img src="./assets/desktop-flight-operator-level.svg" alt="">'
+        : mobileIcon('flight-operator-' + operatorIcon)}</span>
+        <div><p>Тур от ${operator} · 7 ночей в отеле</p><p>Страховка включена · ${transfer} · Моментальное подтверждение</p></div>
+      </div>
+      ${transferOption}
+      <div class="offer-buttons">
+        <div><strong class="offer-price">${money(price)}</strong><span class="flight-offer-cashback">${mobileIcon('cashback')}Кешбэк + ${formatNumber(Math.floor(price / 100))}</span></div>
+        <button type="button" class="button primary small" data-action="details" data-id="${f.id}" data-focus="start-booking-${f.id}" aria-haspopup="dialog">Начать бронирование</button>
+      </div>
+    </div>
+  </article>`;
 }
 function flightResults() {
+  const elapsed = flightLoadingElapsed();
+  if (elapsed < flightLoadingResultsMs) return flightResultsLoading(elapsed);
   const flights=matchingFlights(state);
-  return flights.length?flights.map(flightCard).join(''):`<section class="flights-empty" aria-live="polite"><div><h2>Ни один перелет не попал под фильтры</h2><p>Под ваши фильтры не подошло ни одного предложения.<br>Поищите на другие даты или просто сбросьте фильтр</p></div><button type="button" class="button primary" data-action="reset-filters">Сбросить все фильтры</button></section>`;
+  return flights.length ? flights.map(flightCard).join('') : `<section class="flights-empty" aria-live="polite"><div><h2>Ни один перелет не попал под фильтры</h2><p>Под ваши фильтры не подошло ни одного предложения.<br>Поищите на другие даты или просто сбросьте фильтр</p></div><button type="button" class="button primary" data-action="reset-filters">Сбросить все фильтры</button></section>`;
+}
+function flightLoadingElapsed() {
+  return flightLoadingStartedAt === null ? Infinity : performance.now() - flightLoadingStartedAt;
+}
+function flightLoadingOperator(elapsed) {
+  return flightLoadingOperators[Math.min(Math.floor(elapsed / flightLoadingOperatorMs), flightLoadingOperators.length - 1)];
+}
+function flightFiltersLoading(elapsed) {
+  return `<section class="flight-filter-loading" data-flight-filter-loading><p role="status">Загружаем фильтры</p><div class="flight-filter-progress" aria-hidden="true"><img src="./assets/flight-loading-track.svg" alt=""><span class="flight-loading-fill" style="--duration:${flightLoadingFiltersMs}ms;--elapsed:${elapsed}ms"><img src="./assets/flight-loading-fill.svg" alt=""></span></div></section>`;
+}
+function flightResultsLoading(elapsed) {
+  const skeletonLeg = `<div class="flight-skeleton-leg"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-route"><i></i><i></i><i></i></div></div>`;
+  const skeletonCard = `<div class="flight-skeleton" aria-hidden="true"><div class="flight-skeleton-legs">${skeletonLeg.repeat(2)}</div><div class="flight-skeleton-summary"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-options"><i></i></div><div class="flight-skeleton-price"><i></i><i></i></div></div></div>`;
+  return `<div class="flight-results-loading" data-flight-results-loading><span class="flight-loading-fill" aria-hidden="true" style="--duration:${flightLoadingResultsMs}ms;--elapsed:${elapsed}ms"></span><p role="status">Получаем рейсы от <strong data-flight-loading-operator>${flightLoadingOperator(elapsed)}…</strong></p></div>${skeletonCard.repeat(3)}`;
+}
+function startFlightLoading() {
+  if (ui.step !== 0 || performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+  flightLoadingStartedAt = performance.now();
+  flightLoadingOperators.slice(1).forEach((operator, index) => {
+    setTimeout(() => {
+      const label = app.querySelector('[data-flight-loading-operator]');
+      if (label) label.textContent = operator + '…';
+    }, flightLoadingOperatorMs * (index + 1));
+  });
+  setTimeout(() => {
+    const placeholder = app.querySelector('[data-flight-filter-loading]');
+    if (placeholder) placeholder.outerHTML = mobileFlights() ? mobileFlightFilters() : filters();
+  }, flightLoadingFiltersMs);
+  setTimeout(() => {
+    flightLoadingStartedAt = null;
+    const results = app.querySelector('[data-flight-results-loading]')?.parentElement;
+    if (results) results.innerHTML = flightResults();
+  }, flightLoadingResultsMs);
+}
+function saveSearchButton() {
+  return `<button type="button" class="save-search" data-action="save-search" data-saved="${!!state.searchSaved}" aria-label="${state.searchSaved ? 'Убрать из избранного' : 'Сохранить поиск'}">
+    <img src="./assets/save-search-heart.svg" alt="">
+    <span class="save-search-default" aria-hidden="true">Сохранить поиск</span>
+    <span class="save-search-saved" aria-hidden="true">Поиск в избранном</span>
+    <span class="save-search-remove" aria-hidden="true">Убрать из избранного</span>
+  </button>`;
+}
+function mobileFlightFilters() {
+  const defaults = freshState().filters;
+  const changed = key => JSON.stringify(state.filters[key]) !== JSON.stringify(defaults[key]);
+  const chip = (key,label) => {
+    const all = key === 'all';
+    const active = all ? Object.keys(defaults).some(changed) : changed(key);
+    const canClear = active && !all;
+    const open = `<button type="button" class="${canClear ? 'mobile-filter-open' : `mobile-filter-chip${active ? ' is-filtered' : ''}`}" data-action="open-mobile-filters" data-filter-key="${key}" data-focus="mobile-filter-${key}" aria-haspopup="dialog">${all ? mobileIcon(active ? 'filter-active' : 'filter') : ''}${label}${!all && !active ? mobileIcon('filter-chevron') : ''}</button>`;
+    if (!canClear) return open;
+    return `<div class="mobile-filter-chip is-filtered">${open}<button type="button" class="mobile-filter-clear" data-action="clear-quick-filter" data-filter-key="${key}" aria-label="Сбросить фильтр «${label}»">${mobileIcon('filter-clear')}</button></div>`;
+  };
+  return `<div class="mobile-filter-chips">${chip('all','Фильтры')}${Object.entries(QUICK_FILTERS).map(([key,label]) => chip(key,label)).join('')}</div>`;
 }
 function flightsPage() {
-  return `<div class="flights-layout">${filters()}<div class="flight-results"><section class="accommodation-preview" data-node-id="16024:2755"><div><h3>Проживание</h3>${lodging()}</div><div class="trip-preview"><h3>Тур</h3>${[['imgIcon','Анталья, Турция'],['imgCalendar','13 ноя, пт — 20 ноя, пт'],['imgTourist','2 взрослых']].map(([asset,text])=>`<div>${img('lodging',asset,'icon')}${text}</div>`).join('')}</div></section><div class="flights-list">${flightResults()}</div></div></div>`;
+  const elapsed = flightLoadingElapsed();
+  const mobile = mobileFlights();
+  const filterContent = elapsed < flightLoadingFiltersMs ? flightFiltersLoading(elapsed) : mobile ? mobileFlightFilters() : filters();
+  const banner = ui.banner ? `<div class="flight-banner">
+    <button type="button" class="banner-body" data-action="flight-info" data-focus="flight-info" aria-haspopup="dialog"><span>Что такое регулярные, чартерные и блочные рейсы?</span>${img('flight-filters','imgPlane','banner-plane')}</button>
+    <button type="button" class="banner-close" data-action="dismiss-banner" aria-label="Скрыть подсказку">${img('flight-filters','imgXMark')}</button>
+  </div>` : '';
+  const resultContent = `<div class="flight-list-section">${banner}<div class="flights-list">${flightResults()}</div></div>`;
+  if (mobile) return filterContent + resultContent;
+  return `<div class="flights-layout"><div class="desktop-flight-filters">${saveSearchButton()}${filterContent}</div><div class="flight-results">${tourPreview(false)}${resultContent}</div></div>`;
+}
+function cheapestFlight() {
+  const flights = matchingFlights(state);
+  return (flights.length ? flights : FLIGHTS).reduce((cheapest, f) => quote(f) < quote(cheapest) ? f : cheapest);
+}
+function tourPreview(mobile) {
+  const price = `от ${money(quote(cheapestFlight()))}`;
+  return `<section class="${mobile ? 'mobile' : 'desktop'}-tour-preview" aria-label="Тур"><div class="${mobile ? 'mobile' : 'desktop'}-tour-hotel"><div><h2>Ozkaymak Falez Hotel</h2><p>${['Анталья, Турция', '13 ноя, пт — 20 ноя, пт', '2 взрослых'].join(mobile ? '<br>' : ' · ')}</p></div><button type="button" data-lodging-info="hotel" aria-label="Информация об отеле Ozkaymak Falez Hotel">${img('lodging','imgFrame','hotel-photo')}</button></div><div class="${mobile ? 'mobile' : 'desktop'}-tour-price"><div><strong>${price}</strong><p>Проверка цены через <span data-timer>${priceTimerText()}</span></p></div><button type="button" class="button secondary small" data-action="tour-preview-details" data-focus="tour-preview-details">Детали заказа</button></div></section>`;
 }
 function field(path, label, { hint = '', required = true, inputMode = 'text', type = 'text', maxLength = 100, pattern = '', autocomplete = 'off' } = {}) {
   const value = path.split('.').reduce((obj,key)=>obj?.[key],state) || '';
@@ -217,19 +424,46 @@ function summarySection(key, label, content, defaultOpen = ui.step === 3) {
   const open = sectionOpen(key,defaultOpen || ui.step === 3);
   return `<section class="summary-section"><h3><button type="button" data-action="accordion" data-section="${key}" data-focus="accordion-${key}" aria-expanded="${open}" aria-controls="summary-${key}">${label}${chevron(open)}</button></h3><div id="summary-${key}" class="summary-section-content" ${open ? '' : 'hidden'}>${content}</div></section>`;
 }
-function summaryTour(f, modal = false) {
-  const transfer = modal ? state.flightExtras[f.id].privateTransfer : transferSelected(state.services);
-  const rows = [['imgTour','Тур от Level.Travel'],['imgPin','Анталья, Турция'],['imgCalendar','13 ноя, пт — 20 ноя, пт'],['imgInstant','Моментальное подтверждение'],['imgTourist','2 взрослых'],['imgInsurance','Страховка включена'],['imgTransfer',transfer ? 'Индивидуальный трансфер' : 'Групповой трансфер'],['imgHotel','7 ночей в отеле']];
-  const brief = !modal && ui.step >= 1, more = sectionOpen('tour-more');
+function summaryTour(f, modal = false, showAll = false) {
+  const transfer = f && (f.includedPrivateTransfer || (modal ? state.flightExtras[f.id].privateTransfer : transferSelected(state.services)));
+  const confirmationRow = ['imgInstant','Моментальное подтверждение'];
+  const hotelNightsRow = ['imgHotel','7 ночей в отеле'];
+  const rows = [
+    ['imgTour','Тур от ' + (f?.operator || 'Level.Travel')],
+    ['imgPin','Анталья, Турция'],
+    ['imgCalendar','13 ноя, пт — 20 ноя, пт'],
+    modal ? hotelNightsRow : confirmationRow,
+    ['imgTourist','2 взрослых'],
+    ['imgInsurance','Страховка включена'],
+    ['imgTransfer',transfer ? 'Индивидуальный трансфер' : 'Групповой трансфер'],
+    modal ? confirmationRow : hotelNightsRow,
+  ];
+  const brief = !modal && !showAll && ui.step >= 1, more = sectionOpen('tour-more');
   const secondary = ([asset]) => ['imgTour','imgInstant','imgHotel'].includes(asset);
   const row = ([asset,text]) => `<div>${asset==='imgTransfer'&&transfer?img('modal-transfer','imgPrivateTransfer','icon'):icon(asset)}<strong>${text}</strong></div>`;
   return `<div class="summary-tour">${rows.filter(item=>!brief || !secondary(item)).map(row).join('')}${brief ? `<div id="summary-tour-more" class="summary-tour-more" ${more ? '' : 'hidden'}>${rows.filter(secondary).map(row).join('')}</div><button type="button" class="summary-show-all" data-action="tour-more" data-focus="tour-more" aria-expanded="${more}" aria-controls="summary-tour-more">${more ? 'Скрыть' : 'Показать всё'}${chevron(more)}</button>` : ''}</div>`;
 }
+const shortDuration = minutes => [Math.floor(minutes / 60) ? Math.floor(minutes / 60) + ' ч' : '', minutes % 60 ? minutes % 60 + ' м' : ''].filter(Boolean).join(' ');
+function flightLabel(flight, back) {
+  const number = back ? flight.backNumber : flight.outboundNumber;
+  return FLIGHT_TYPE_LABELS[flightLegType(flight, back)] + ' рейс' + (number ? ' ' + number : '');
+}
 function summaryFlight(f, back) {
   const ctx = back ? 'summary-return' : 'summary-outbound';
   const hand = back ? f.handBack : f.handOut;
-  const added = state.flightExtras[f.id][back ? 'baggageBack' : 'baggageOut'];
-  return `<div class="summary-flight"><div class="summary-airline">${airlineImage(back ? f.back : f.outbound,'summary-airline-logo')}<div><strong>${back ? f.back : f.outbound === 'S7' ? 'S7 Airlines' : f.outbound}</strong><p class="muted">Регулярный рейс ${back ? f.backNumber : f.outboundNumber} · Эконом · ${back && f.transfer ? '1 пересадка' : 'Прямой'} · ${back ? f.backDuration : '5 ч 10 м'} в пути</p></div></div><div class="summary-flight-row">${img(ctx,'imgPlane','icon')}<div><strong>${back ? f.backTime : f.outTime}, ${back ? '20' : '13'} ноя, пт</strong><p class="muted">${back ? 'Анталья, Анталья, AYT' : 'Москва, '+f.outAirport}</p></div></div>${back && f.transfer ? `<div class="summary-flight-row">${img(ctx,'imgFrame','icon')}<div><strong>Пересадка, ${f.transfer}</strong><p class="muted">Стамбул, Сабиха Гёкчен, SAW</p></div></div>` : ''}<div class="summary-flight-row">${img(ctx,'imgPlane1','icon')}<div><strong>${back ? f.backArrival : f.outArrival}, ${back ? f.backNextDay ? '21 ноя, сб' : '20 ноя, пт' : '13 ноя, пт'}</strong><p class="muted">${back ? 'Москва, '+f.backAirport : 'Анталья, Анталья, AYT'}</p></div></div><div class="summary-flight-row">${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand ? ' '+hand : ''}</strong><p class="muted">1 место${hand ? ' до '+hand+'/чел.' : '/чел.'}${!back && hand ? ' не более 55x40x23 см' : ''}</p></div></div><div class="summary-flight-row ${added ? '' : 'pale'}">${added?img(back?'modal-return':'modal-outbound','imgLuggage1','icon'):img(ctx,'imgLuggage','icon')}<strong>${added ? 'Багаж 20 кг' : 'Багажа нет'}</strong></div></div>`;
+  const baggageWeight = baggageAllowances(f, state.flightExtras[f.id])[Number(back)];
+  const date = back ? '20 ноя, пт' : '13 ноя, пт';
+  const airport = 'Анталья, Анталья, AYT';
+  const row = (asset, title, caption = '', context = ctx) => `<div class="summary-flight-row">${img(context,asset,'icon')}<div><strong>${title}</strong>${caption ? `<p class="muted">${caption}</p>` : ''}</div></div>`;
+  const stop = (asset, time, place, day = date) => row(asset,`${time}, ${day}`,place);
+  const stopovers = flightStopovers(f, back);
+  const connections = stopovers.map(({ airport, arrival, departure }) => {
+    const place = `${airport.city}, ${airport.name}`;
+    const transfer = `Пересадка, ${shortDuration(departure - arrival)}`;
+    return row('imgFrame',transfer,place,'summary-return');
+  }).join('');
+  const airline = back ? f.back : f.outbound;
+  return `<div class="summary-flight"><div class="summary-airline">${airlineImage(airline,'summary-airline-logo')}<div><strong>${airline === 'S7' ? 'S7 Airlines' : airline}</strong><p class="muted">${flightLabel(f, back)} · Эконом · ${connectionLabel(stopovers.length)} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div></div>${stop('imgPlane',back ? f.backTime : f.outTime,back ? airport : 'Москва, '+f.outAirport)}${connections}${stop('imgPlane1',back ? f.backArrival : f.outArrival,back ? 'Москва, '+f.backAirport : airport,back && arrivesNextDay(f) ? '21 ноя, сб' : date)}${row('imgCabin',`Ручная кладь${hand ? ' '+hand : ''}`,`1 место${hand ? ' до '+hand+'/чел.' : '/чел.'}${!back && hand ? ' не более 55x40x23 см' : ''}`)}<div class="summary-flight-row ${baggageWeight ? '' : 'pale'}">${baggageWeight?img(back?'modal-return':'modal-outbound','imgLuggage1','icon'):img(ctx,'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>`;
 }
 function touristsSummary() {
   return state.tourists.map(t=>`<div class="summary-person"><strong>${esc([t.firstName,t.lastName].filter(Boolean).join(' '))}</strong><p class="muted">${[t.gender ? t.gender === 'male' ? 'Муж.' : 'Жен.' : '',t.birth,t.passport,t.expiry].filter(Boolean).map(esc).join(' · ')}</p></div>`).join('');
@@ -248,10 +482,15 @@ function priceTimerText() {
 function timer() { return `<p class="price-timer">${icon('imgClock')}<span>Проверка цены через <span data-timer>${priceTimerText()}</span></span></p>`; }
 function modalPriceBreakdown(f) {
   const extras=state.flightExtras[f.id],rows=[['Стоимость тура',f.price]];
-  if(extras.baggageOut)rows.push(['Багаж на перелёт туда',4590]);
-  if(extras.baggageBack)rows.push(['Багаж на перелёт обратно',4590]);
+  rows.push(...baggageAdditions(f, extras));
   if(extras.privateTransfer)rows.push(['Индивидуальный трансфер',quotedTransfer(f)]);
   return `<div class="price-rows">${rows.map(([label,price])=>`<div><span class="muted">${label}</span><strong>${money(price)}</strong></div>`).join('')}</div>`;
+}
+function mobileOrderSummary(f = null) {
+  const offer = f || cheapestFlight();
+  const price = quote(offer);
+  const priceRows = `<div class="price-rows"><div><span class="muted">Цена тура</span><strong>${money(offer.price)}</strong></div><div><span class="muted">Доплаты и сборы</span><strong>${money(price - offer.price)}</strong></div><div><span class="muted">Кешбэк</span><strong>+ ${formatNumber(Math.floor(price / 100))}</strong></div></div>`;
+  return `<div class="summary-card">${summarySection('tour','Тур',summaryTour(f,!!f),true)}${summarySection('accommodation','Проживание',lodging(true),true)}${summarySection('price','Стоимость',priceRows,true)}<div class="summary-total"><strong>Итого</strong><strong class="total-amount">${money(price)}</strong></div></div>`;
 }
 function summary({ modalFlight = null } = {}) {
   const f = modalFlight || selectedFlight(state), t = totals(state), isModal = !!modalFlight;
@@ -278,7 +517,16 @@ function serviceIcon(name) {
 }
 function serviceCard(key, title, description, price = '', extra = '', alwaysExtra = false) {
   const enabled=state.services[key];
-  return `<section class="service-card" data-service="${key}">${serviceIcon(key)}<div class="service-copy"><h3>${title}</h3><p>${description}</p>${(enabled || alwaysExtra) && extra ? `<div class="service-extra">${extra}</div>` : ''}</div><div class="service-price-switch">${price ? `<strong>${price}</strong>` : ''}${switchButton(enabled,'service-toggle',title,`data-service="${key}"`)}</div></section>`;
+  const icon = serviceIcon(key);
+  const copy = `<h3>${title}</h3><p>${description}</p>`;
+  const content = (enabled || alwaysExtra) && extra ? `<div class="service-extra">${extra}</div>` : '';
+  const toggle = switchButton(enabled,'service-toggle',title,`data-service="${key}"`);
+  const controls = `<div class="service-price-switch">${price ? `<strong>${price}</strong>` : ''}${toggle}</div>`;
+  if (mobileCheckout()) {
+    const header = `<div class="mobile-service-header"><div class="service-copy">${copy}${alwaysExtra ? content : ''}</div>${price ? icon : `<div class="mobile-service-side">${icon}${toggle}</div>`}</div>`;
+    return `<section class="service-card" data-service="${key}">${header}${price ? controls : ''}${alwaysExtra ? '' : content}</section>`;
+  }
+  return `<section class="service-card" data-service="${key}">${icon}<div class="service-copy">${copy}${content}</div>${controls}</section>`;
 }
 function transferOptions(direction,label) {
   const expanded=ui.transferExpanded[direction] || state.services[direction] >= 3;
@@ -310,8 +558,11 @@ function servicesPage() {
   </div>`;
   const wishes=`<p>Мы не можем гарантировать выполнение пожеланий, но обязательно передадим ваш комментарий туроператору при бронировании</p><div class="wish-options">${WISHES.map((w,i)=>`<label><input type="checkbox" data-wish="${i}" ${s.selectedWishes.includes(i)?'checked':''}>${w}</label>`).join('')}</div><textarea data-comment aria-label="Другие пожелания к заказу" placeholder="Есть какие-либо другие пожелания? Напишите здесь" maxlength="2000">${esc(s.comment)}</textarea>`;
   const insurance=`<button type="button" class="text-link" data-excluded="insurance-pdf">Полные условия</button><p>Приобретая полис по программе "Страховка от невыезда" вы подтверждаете ознакомление с <a href="#" class="text-link inline" data-excluded="legal-document">ключевым информационным документом и с условиями страхования</a>.</p>`;
+  const transfer = selectedFlight(state).includedPrivateTransfer
+    ? `<section class="service-card" data-service="transfer">${serviceIcon('transfer')}<div class="service-copy"><h3>Индивидуальный трансфер включен</h3></div></section>`
+    : serviceCard('transfer','Индивидуальный трансфер','Быстрее, комфортнее и безопаснее группового. Идеально для поездки с ребенком','от '+money(Math.min(...VEHICLES.map(v=>v.price))),transferOptions('toHotel','В отель')+transferOptions('toAirport','В аэропорт'));
   return `<div class="checkout-layout"><div class="main-column">
-    ${serviceCard('transfer','Индивидуальный трансфер','Быстрее, комфортнее и безопаснее группового. Идеально для поездки с ребенком','от '+money(Math.min(...VEHICLES.map(v=>v.price))),transferOptions('toHotel','В отель')+transferOptions('toAirport','В аэропорт'))}
+    ${transfer}
     ${serviceCard('priority','Приоритетное обслуживание','Ваши вопросы до и во время поездки получают приоритетный статус, а это означает ускоренную работу и минимальное время ответа 24/7. С этой опцией можно оперативно вносить изменения, добавлять услуги (продление проживания, замена билетов) и быстро получать поддержку в любых нестандартных ситуациях (в отеле, в случае опоздания на рейс и других). «Приоритетное обслуживание» даёт вам уверенность и спокойствие в поездке.','949 ₽')}
     ${serviceCard('insurance','Страховка от невыезда','Страховая компания компенсирует стоимость тура, если вы вынуждены вернуться, не сможете полететь из-за болезни у вас или ваших родственников (кроме короновирусной инфекции), чрезвычайного положения и других факторов. Максимальная страховая сумма по полису равна сумме тура, но не более 500 000 рублей на тур.','7 886 ₽',insurance,true)}
     ${serviceCard('flowers','Букет из 11 роз в аэропорту','Цветы с доставкой в аэропорт','10 084 ₽')}
@@ -369,7 +620,7 @@ function paymentMethodRow(id,label,logo,selected,finance=false) {
   return `<div class="method-row"><button type="button" class="method-select" data-action="${action}" data-method="${id}" data-focus="${focus}${id}" role="radio" aria-checked="${selected}" tabindex="${selected?0:-1}"><span class="payment-logo">${logo}</span><strong>${label}</strong><span class="method-radio ${selected?'checked':''}" aria-hidden="true"></span></button><button type="button" class="question-button" aria-label="${finance?'О варианте: ':'О способе оплаты '}${label}" data-action="${finance?'finance-info':'payment-info'}" data-method="${id}" data-focus="${finance?'finance-info-':'payment-info-'}${id}">${img(finance?'financing-0':'payment-methods','imgQuestion')}</button></div>`;
 }
 function financingMethods() {
-  return FINANCE_METHODS.map(([id,label])=>`<div class="payment-method finance-method">${paymentMethodRow(id,label,financeIcon(id,img),state.finance.method===id,true)}${state.finance.method===id?`<div class="finance-extra">${financeDetails(id,state.finance,totals(state).total,img,money)}</div>`:''}</div>`).join('');
+  return FINANCE_METHODS.map(([id,label])=>`<div class="payment-method finance-method">${paymentMethodRow(id,label,financeIcon(id,img),state.finance.method===id,true)}${state.finance.method===id?`<div class="finance-extra">${financeDetails(id,state.finance,totals(state).total,img,money,mobileCheckout())}</div>`:''}</div>`).join('');
 }
 function paymentPage() {
   const t=totals(state);
@@ -383,20 +634,47 @@ function paymentPage() {
 function modalLeg(f,back) {
   const ctx = back?'modal-return':'modal-outbound', e=state.flightExtras[f.id];
   const airline=back?f.back:f.outbound, hand=back?f.handBack:f.handOut;
+  const baggageWeight = baggageAllowances(f, e)[Number(back)];
   const startTime=back?f.backTime:f.outTime, finishTime=back?f.backArrival:f.outArrival;
   const date=back?'20 ноя, пт':'13 ноя, пт';
-  const connection=back&&f.transfer;
-  const routeSegment=(start,end,origin,originAirport,destination,destinationAirport,duration,segmentDate=date)=>`<div class="modal-route"><div class="route-track">${img(ctx,'imgFrame')}</div><div class="route-stops"><div><strong>${start}</strong><strong>${origin}</strong><span>${segmentDate}</span><span>${originAirport}</span></div><p class="muted">${duration} в полете</p><div><strong>${end}</strong><strong>${destination}</strong><span>${back&&f.backNextDay?'21 ноя, сб':segmentDate}</span><span>${destinationAirport}</span></div></div></div>`;
-  return `<section class="panel modal-flight-leg"><div><h2>Перелёт ${back?'обратно':'туда'}</h2><p class="muted">${connection?'1 пересадка':'Прямой'} · ${back?f.backDuration:'5 ч 10 м'} в пути</p></div>${connection?routeSegment(startTime,'10:55','Анталья','Анталья, AYT','Стамбул','Сабиха Гёкчен, SAW','1 ч 20 м')+`<div class="modal-connection">${img(ctx,'imgFrame1','icon')}<strong>Пересадка, ${f.transfer}</strong></div>`+routeSegment('12:15',finishTime,'Стамбул','Сабиха Гёкчен, SAW','Москва',f.backAirport,'5 ч 10 м'):routeSegment(startTime,finishTime,back?'Анталья':'Москва',back?'Анталья, AYT':f.outAirport,back?'Москва':'Анталья',back?f.backAirport:'Анталья, AYT',back?f.backDuration:'5 ч 10 м')}
-  <div class="modal-flight-features"><div>${airlineImage(airline,'icon')}<strong>${airline==='S7'?'S7 Airlines':airline}</strong></div><div>${img(ctx,'imgPlane','icon')}<strong>Регулярный рейс ${back?f.backNumber:f.outboundNumber}</strong></div><div>${img(ctx,back?'imgFrame2':'imgFrame1','icon')}<strong>Класс: Эконом</strong></div><div>${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand?' '+hand:''}</strong><p class="muted">1 место${hand?' до '+hand+'/чел.':'/чел.'}${!back&&hand?' не более 55x40x23 см':''}</p></div></div><div class="${e[back?'baggageBack':'baggageOut']?'':'pale'}">${img(ctx,e[back?'baggageBack':'baggageOut']?'imgLuggage1':'imgLuggage','icon')}<strong>${e[back?'baggageBack':'baggageOut']?'Багаж 20 кг':'Багажа нет'}</strong></div></div><div class="modal-baggage">${img(ctx,'imgLuggage1','icon')}<strong>Добавить багаж</strong><strong class="push-right">+ 4 590 ₽</strong>${switchButton(e[back?'baggageBack':'baggageOut'],'modal-baggage','Багаж '+(back?'обратно':'туда'),`data-id="${f.id}" data-direction="${back?'baggageBack':'baggageOut'}"`)}</div></section>`;
+  const duration = back ? f.backDuration : f.outDuration || '5 ч 10 м';
+  const stopovers = flightStopovers(f, back);
+  const nextDay = back && arrivesNextDay(f);
+  const moscow = { city: 'Москва', name: back ? f.backAirport : f.outAirport };
+  const antalya = { city: 'Анталья', name: 'Анталья, AYT' };
+  const start = { airport: back ? antalya : moscow, departure: timeMinutes(startTime) };
+  const finish = { airport: back ? moscow : antalya, arrival: timeMinutes(finishTime) + (nextDay ? 1440 : 0) };
+  const origins = [start, ...stopovers];
+  const route = [...stopovers, finish].map((destination, index) => {
+    const origin = origins[index];
+    const segmentDuration = stopovers.length ? shortDuration(destination.arrival - origin.departure) : duration;
+    const arrivalDate = nextDay && destination.arrival >= 1440 ? '21 ноя, сб' : date;
+    const layover = index < stopovers.length
+      ? `<div class="modal-connection">${img('modal-return','imgFrame1','icon')}<strong>Пересадка, ${shortDuration(destination.departure - destination.arrival)}</strong></div>` : '';
+    return `<div class="modal-route"><div class="route-track">${img(ctx,'imgFrame')}</div><div class="route-stops"><div><strong>${clockText(origin.departure % 1440)}</strong><strong>${origin.airport.city}</strong><span>${date}</span><span>${origin.airport.name}</span></div><p class="muted">${segmentDuration} в полете</p><div><strong>${clockText(destination.arrival % 1440)}</strong><strong>${destination.airport.city}</strong><span>${arrivalDate}</span><span>${destination.airport.name}</span></div></div></div>${layover}`;
+  }).join('');
+  return `<section class="panel modal-flight-leg"><div><h2>Перелёт ${back?'обратно':'туда'}</h2><p class="muted">${connectionLabel(stopovers.length)} · ${duration} в пути</p></div>${route}
+  <div class="modal-flight-features"><div>${airlineImage(airline,'icon')}<strong>${airline==='S7'?'S7 Airlines':airline}</strong></div><div>${img(ctx,'imgPlane','icon')}<strong>${flightLabel(f, back)}</strong></div><div>${img(ctx,back?'imgFrame2':'imgFrame1','icon')}<strong>Класс: Эконом</strong></div><div>${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand?' '+hand:''}</strong><p class="muted">1 место${hand?' до '+hand+'/чел.':'/чел.'}${!back&&hand?' не более 55x40x23 см':''}</p></div></div><div class="${baggageWeight?'':'pale'}">${img(ctx,baggageWeight?'imgLuggage1':'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div></section>`;
 }
 function modal() {
   if (!ui.modal) return '';
+  if (ui.modal === 'tour-preview') {
+    if (!mobileViewport.matches) {
+      return `<dialog class="payment-info-modal desktop-tour-details" aria-labelledby="tour-modal-title"><div class="modal-pane"><h2 id="tour-modal-title">Детали заказа</h2>${mobileClose('Закрыть детали заказа')}${mobileOrderSummary(cheapestFlight())}</div></dialog>`;
+    }
+    const checkout = mobileCheckout();
+    const content = checkout ? `${combinedSummary()}<button type="button" class="button secondary next-button" data-action="step" data-step="0">Выбор перелёта</button>` : mobileOrderSummary();
+    return `<dialog class="mobile-dialog mobile-order-dialog${checkout ? ' mobile-checkout-order' : ''}" aria-labelledby="tour-modal-title"><div class="modal-pane"><header class="mobile-dialog-header"><h2 id="tour-modal-title">Детали заказа</h2>${mobileClose('Закрыть детали заказа')}</header><div class="mobile-order-content">${content}</div></div></dialog>`;
+  }
   if(ui.modal==='flight-info')return `<dialog class="payment-info-modal" aria-labelledby="flight-info-title"><div class="modal-pane"><button type="button" class="modal-close" data-action="close-modal" aria-label="Закрыть информацию о рейсах">${img('sbp-tooltip','imgXMark')}</button><h2 id="flight-info-title">Что такое регулярные, чартертные и&nbsp;блочные&nbsp;рейсы?</h2><div><p>В регулярных рейсах фиксированное расписание. Аэропорт и время вылета меняется в&nbsp;5%&nbsp;случаев.</p><p>Чартерные и блочных рейсы — нерегулярные перелеты, организованные туроператором. Время вылета меняется в&nbsp;40%&nbsp;случаев. Также может измениться номер рейса и аэропорт вылета</p></div></div></dialog>`;
   const info=ui.modal?.startsWith('payment-info-')?PAYMENT_INFO[ui.modal.slice(13)]:ui.modal?.startsWith('finance-info-')?FINANCE_INFO[ui.modal.slice(13)]:null;
   if(info)return `<dialog class="payment-info-modal" aria-labelledby="payment-info-title"><div class="modal-pane"><button type="button" class="modal-close" data-action="close-modal" aria-label="Закрыть информацию о способе оплаты">${img('sbp-tooltip','imgXMark')}</button><h2 id="payment-info-title">${esc(info.title)}</h2><p>${esc(info.text)}</p></div></dialog>`;
   const f=FLIGHTS.find(f=>f.id===ui.modal), e=state.flightExtras[f.id];
-  return `<dialog class="tour-modal" aria-labelledby="tour-modal-title"><div class="modal-pane"><div class="tour-modal-header"><button type="button" class="modal-close" data-action="close-modal" aria-label="Закрыть детали тура">${img('modal-sticky-header','imgXMark')}</button>${steps(0)}</div><div class="page-heading"><h1 id="tour-modal-title">Детали тура</h1><p>№ 368175269</p></div><div class="modal-layout"><div class="main-column">${modalLeg(f,false)}${modalLeg(f,true)}<section class="panel modal-transfer"><h2>Трансфер</h2><div>${img('modal-transfer','imgTransfer','icon')}<div><strong>Групповой трансфер включен</strong><p class="muted">Аэропорт – отель – аэропорт. От аэропорта до отеля около 1 ч 23 мин</p></div></div><div class="private-transfer-choice">${img('modal-transfer','imgPrivateTransfer','icon')}<div><strong>Добавить индивидуальный трансфер</strong><p class="muted">Быстрее, комфортнее и безопаснее группового. Идеально для поездки с ребенком</p></div><strong>+ ${money(quotedTransfer(f))}</strong>${switchButton(e.privateTransfer,'flight-transfer','Индивидуальный трансфер в деталях',`data-id="${f.id}"`)}</div></section></div><aside class="order-sidebar">${summary({modalFlight:f})}</aside></div></div></dialog>`;
+  const mobile = mobileFlights();
+  const title = mobile
+    ? `<header class="mobile-dialog-header"><h2 id="tour-modal-title">Детали заказа № 368175269</h2>${mobileClose('Закрыть детали заказа')}</header>`
+    : `<header class="tour-modal-header"><h2 id="tour-modal-title">Детали заказа № 368175269</h2><button type="button" class="modal-close" data-action="close-modal" aria-label="Закрыть детали заказа">${img('modal-sticky-header','imgXMark')}</button></header>`;
+  return `<dialog class="tour-modal${mobile ? ' mobile-dialog mobile-order-dialog' : ''}" aria-labelledby="tour-modal-title"><div class="modal-pane">${title}<div class="modal-layout"><div class="main-column">${modalLeg(f,false)}${modalLeg(f,true)}<section class="panel modal-transfer"><h2>Трансфер</h2><div>${img('modal-transfer',f.includedPrivateTransfer || e.privateTransfer ? 'imgPrivateTransfer' : 'imgTransfer','icon')}<div><strong>${f.includedPrivateTransfer ? 'Индивидуальный трансфер включен' : e.privateTransfer ? 'Индивидуальный трансфер добавлен' : 'Групповой трансфер включен'}</strong><p class="muted">Аэропорт – отель – аэропорт. От аэропорта до отеля около 1 ч 23 мин</p></div></div>${f.includedPrivateTransfer ? '' : `<div class="private-transfer-choice">${img('modal-transfer','imgPrivateTransfer','icon')}<div><strong>Добавить индивидуальный трансфер</strong><p class="muted">Быстрее, комфортнее и безопаснее группового. Идеально для поездки с ребенком</p></div><strong>+ ${money(quotedTransfer(f))}</strong>${switchButton(e.privateTransfer,'flight-transfer','Индивидуальный трансфер в деталях',`data-id="${f.id}"`)}</div>`}</section></div><aside class="order-sidebar">${mobile ? mobileOrderSummary(f) + `<button type="button" class="button primary next-button" data-action="choose-flight" data-id="${f.id}">Начать бронирование</button>` : summary({modalFlight:f})}</aside></div></div></dialog>`;
 }
 function successPage() {
   return `<main class="success-page"><nav class="steps" aria-label="Этапы бронирования">${STEPS.map((label,i)=>`${i?'<span class="step-divider" aria-hidden="true">/</span>':''}<button type="button" class="step done" data-action="step" data-step="${i}">${img('payment-success',i===3?'imgCheckMark1':'imgCheckMark','done-mark')}${label}</button>`).join('')}</nav><div class="success-copy"><div class="success-check">${img('payment-success','imgImage')}</div><h1 tabindex="-1">Заказ на сумму ${money(state.paymentResult.total)} оплачен!</h1><p>Мы начали бронировать ваш тур. Обычно информация о подтверждении поступает в течение 2 часов после оплаты. В редких случаях ожидание может занять до 72 часов . Сообщим о подтверждении бронирования по смс и e-mail . Готовые документы отправим на ваш e-mail. Также они будут доступны в личном кабинете</p></div><button type="button" class="button primary" data-excluded="order-page">Перейти к заказу</button></main>`;
@@ -412,31 +690,48 @@ function combinedPage() {
     <section id="section-booking" class="checkout-section" aria-labelledby="heading-booking"><div class="section-heading"><h1 id="heading-booking" tabindex="-1">Бронирование</h1><p>Заполните данные покупателя и туристов</p></div>${fragment(bookingPage(),'#booking-form',true)}</section>
     <section id="section-services" class="checkout-section" aria-labelledby="heading-services"><div class="section-heading"><h2 id="heading-services" tabindex="-1">Полезные услуги</h2><p>Сделайте свой отдых более комфортным</p></div><div class="main-column">${fragment(servicesPage(),'.main-column')}</div></section>
     <section id="section-payment" class="checkout-section" aria-labelledby="heading-payment"><div class="section-heading"><h2 id="heading-payment" tabindex="-1">Оплата</h2><p>Осталось всё проверить и оплатить онлайн картой или в рассрочку</p></div><div class="main-column">${fragment(paymentPage(),'.main-column')}</div></section>
-    </div><aside id="order-sidebar" class="order-sidebar combined-sidebar">${combinedSidebar()}</aside></div>`;
+    </div>${mobileCheckout() ? '' : `<aside id="order-sidebar" class="order-sidebar combined-sidebar">${combinedSidebar()}</aside>`}</div>`;
 }
-function progressNav() {
+function progressIcon(active, done, mobile) {
+  if (mobile) return done ? assets['steps-completed'].imgCheckMark : `./assets/mobile/progress-${active ? 'current' : 'upcoming'}.svg`;
+  return assets['c-progress'][done ? 'imgCheckMark' : active ? 'imgBullet' : 'imgBullet1'];
+}
+function progressNav(mobile = false) {
   const complete=Object.keys(bookingErrors(state)).length===0;
-  return `<nav class="checkout-progress" aria-label="Разделы оформления">${[['flights','Выбор перелёта'],['booking','Бронирование'],['services','Полезные услуги'],['payment','Оплата']].map(([id,label])=>{
+  const sections = [['booking','Бронирование'],['services','Полезные услуги'],['payment','Оплата']];
+  if (!mobile) sections.unshift(['flights','Выбор перелёта']);
+  return `<nav class="checkout-progress${mobile ? ' mobile-checkout-progress' : ''}" aria-label="Разделы оформления">${sections.map(([id,label])=>{
     const done=id==='flights'||id==='booking'&&complete;
-    return `<button type="button" class="progress-item ${done?'done':''}" data-action="${id==='flights'?'step':'jump-section'}" data-step="0" data-section="${id}" data-progress="${id}" data-focus="progress-${id}"><span class="progress-symbol">${img('c-progress',done?'imgCheckMark':'imgBullet1','progress-icon')}</span><span>${label}</span></button>`;
+    const current = mobile && id === 'booking';
+    return `<button type="button" class="progress-item${done ? ' done' : ''}${current ? ' current' : ''}" data-action="${id==='flights'?'step':'jump-section'}" data-step="0" data-section="${id}" data-progress="${id}" data-focus="progress-${id}"${current ? ' aria-current="location"' : ''}><span class="progress-symbol"><img src="${progressIcon(current, done, mobile)}" class="progress-icon" alt=""></span><span>${label}</span></button>`;
   }).join('')}</nav>`;
 }
-function combinedSidebar() {
+function mobileCheckoutHeader() {
+  return `<div class="mobile-checkout-header">${progressNav(true)}<div class="mobile-checkout-overview"><div><strong>${money(totals(state).total)}</strong><p>Проверка цены через <span data-timer>${priceTimerText()}</span></p></div><button type="button" class="mobile-checkout-details" data-action="tour-preview-details" data-focus="tour-preview-details" aria-haspopup="dialog">Детали заказа${mobileIcon('details-chevron')}</button></div></div>`;
+}
+function combinedSummary() {
   const f=selectedFlight(state),t=totals(state);
-  return `${progressNav()}<div class="summary-scroll"><div class="summary-card">${summarySection('tour','Тур',summaryTour(f),true)}${summarySection('accommodation','Проживание',lodging(true),true)}${summarySection('flights','Перелёт',summaryFlight(f,false)+summaryFlight(f,true))}${summarySection('price','Стоимость',priceBreakdown(t))}<div class="summary-total"><strong>Итого</strong><strong class="total-amount">${money(t.total)}</strong></div></div>${timer()}</div>`;
+  return `<div class="summary-card">${summarySection('tour','Тур',summaryTour(f),true)}${summarySection('accommodation','Проживание',lodging(true),true)}${summarySection('flights','Перелёт',summaryFlight(f,false)+summaryFlight(f,true))}${summarySection('price','Стоимость',priceBreakdown(t))}<div class="summary-total"><strong>Итого</strong><strong class="total-amount">${money(t.total)}</strong></div></div>`;
+}
+function combinedSidebar() {
+  return `${progressNav()}<div class="summary-scroll">${combinedSummary()}${timer()}</div>`;
 }
 function updateProgress() {
   if(ui.step!==1||ui.success)return;
   const sections=['booking','services','payment'];let current=sections[0];
-  for(const id of sections){const section=document.getElementById('section-'+id);if(section&&section.getBoundingClientRect().top<=160)current=id;}
+  const mobile = mobileCheckout();
+  const header = mobile ? app.querySelector('.mobile-checkout-header') : null;
+  const threshold = header ? header.getBoundingClientRect().bottom + 16 : 160;
+  for(const id of sections){const section=document.getElementById('section-'+id);if(section&&section.getBoundingClientRect().top<=threshold)current=id;}
   if(window.scrollY>0&&window.innerHeight+window.scrollY>=document.documentElement.scrollHeight-4)current='payment';
   const complete=Object.keys(bookingErrors(state)).length===0;
   app.querySelectorAll('[data-progress]').forEach(button=>{
     const id=button.dataset.progress,active=id===current,done=id==='flights'||id==='booking'&&complete;
     button.classList.toggle('current',active);button.classList.toggle('done',done);
     if(active)button.setAttribute('aria-current','location');else button.removeAttribute('aria-current');
-    const source=assets['c-progress'][done?'imgCheckMark':active?'imgBullet':'imgBullet1'];
-    button.querySelector('img').src=source;button.querySelector('.progress-symbol').style.setProperty('--progress-symbol',`url("${source}")`);
+    const source=progressIcon(active, done, mobile);
+    button.querySelector('img').src=source;
+    if (!mobile) button.querySelector('.progress-symbol').style.setProperty('--progress-symbol',`url("${source}")`);
   });
 }
 function jumpSection(id) {
@@ -446,18 +741,31 @@ function jumpSection(id) {
 let scrollFrame;
 window.addEventListener('scroll',()=>{if(scrollFrame)return;scrollFrame=requestAnimationFrame(()=>{scrollFrame=null;updateProgress();});},{passive:true});
 function render() {
+  const mobile = mobileFlights();
+  const checkout = mobileCheckout();
+  document.body.classList.toggle('mobile-flight-screen', mobile);
+  document.body.classList.toggle('mobile-order-screen', checkout);
+  const filterScroll = app.querySelector('.mobile-filters-full')?.scrollTop || 0;
+  const strips = mobile ? [...app.querySelectorAll('.steps,.mobile-filter-chips')].map(el=>el.scrollLeft) : [];
   if(ui.success){document.title='Заказ оплачен — Level.Travel';app.innerHTML=`<div class="fixed-page">${header()}${successPage()}</div>`;document.body.classList.remove('modal-open');return;}
   const sidebarScroll=document.querySelector('#order-sidebar .summary-scroll')?.scrollTop || 0;
-  const modalScroll=document.querySelector('.tour-modal')?.scrollTop || 0;
+  const modalScroll=document.querySelector('.tour-modal,.mobile-order-dialog')?.scrollTop || 0;
   const focused=document.activeElement?.dataset.focus;
   const headings=[['Выберите перелёт','И начните бронирование тура онлайн'],['Бронирование','Заполните данные покупателя и туристов'],['Полезные услуги','Сделайте свой отдых более комфортным'],['Оплата','Осталось всё проверить и оплатить онлайн картой или в рассрочку']];
   document.title=STEPS[ui.step]+' — Level.Travel';
   const [title,subtitle]=headings[ui.step];
-  app.innerHTML=ui.step===0?`<div class="fixed-page">${header()}<main class="flights-page">${steps()}<div class="page-heading"><h1 tabindex="-1">${title}</h1><p>${subtitle}</p></div>${flightsPage()}</main></div>${modal()}`:`<div class="fixed-page">${header()}<main class="checkout-page combined-page">${combinedPage()}</main></div>${modal()}`;
+  app.innerHTML=ui.step===0?`<div class="fixed-page">${header()}<main class="flights-page">${mobile ? tourPreview(true) : ''}${steps()}<div class="page-heading"><h1 tabindex="-1">${title}</h1><p>${subtitle}</p></div>${flightsPage()}</main></div>${ui.mobileFilters ? mobileFilterDialog() : ''}${modal()}`:`<div class="fixed-page">${header()}${checkout ? mobileCheckoutHeader() : ''}<main class="checkout-page combined-page">${combinedPage()}</main></div>${modal()}`;
   const sidebar=document.querySelector('#order-sidebar .summary-scroll');if(sidebar)sidebar.scrollTop=sidebarScroll;
-  document.body.classList.toggle('modal-open',!!ui.modal);
-  if(ui.modal) document.querySelector('dialog').showModal();
-  if(focused) document.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
+  document.body.classList.toggle('modal-open',!!ui.modal || !!ui.mobileFilters);
+  const dialogs = [...app.querySelectorAll('dialog')];
+  dialogs.forEach(dialog=>dialog.showModal());
+  const focusScope = dialogs.at(-1) ?? app;
+  if(focused) focusScope.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus({preventScroll:true});
+  const filterDialog = app.querySelector('.mobile-filters-full');
+  if(filterDialog) filterDialog.scrollTop=filterScroll;
+  if(mobile) app.querySelectorAll('.steps,.mobile-filter-chips').forEach((el,i)=>{el.scrollLeft=strips[i] || 0;});
+  const mobileOrder = app.querySelector('.mobile-order-dialog:not(.tour-modal)');
+  if(mobileOrder) mobileOrder.scrollTop=modalScroll;
   const tourDialog=document.querySelector('.tour-modal');if(tourDialog){
     const updateHeader=()=>tourDialog.classList.toggle('is-scrolled',tourDialog.scrollTop>0);
     tourDialog.addEventListener('scroll',updateHeader,{passive:true});tourDialog.scrollTop=modalScroll;updateHeader();
@@ -474,6 +782,21 @@ function chooseFlight(id) {
   state.visited=Math.max(state.visited,1);save();navigate(1);
 }
 function closeModal(){ui.modal=null;render();if(modalTrigger)document.querySelector(`[data-focus="${CSS.escape(modalTrigger)}"]`)?.focus({preventScroll:true});}
+function closeMobileFilters(apply = false) {
+  const { kind, draft } = ui.mobileFilters;
+  if (apply) {
+    state.filters = draft;
+    save();
+  }
+  ui.mobileFilters = null;
+  render();
+  app.querySelector(`[data-focus="mobile-filter-${kind}"]`)?.focus({preventScroll:true});
+}
+function dismissDialog(dialog) {
+  if(dialog.matches('.lodging-info-modal'))dialog.close();
+  else if(dialog.matches('.mobile-filters-full,.mobile-filter-sheet'))closeMobileFilters();
+  else closeModal();
+}
 function bookingValid() {
   ui.errors = bookingErrors(state);
   ui.invalid = new Set(Object.keys(ui.errors));
@@ -484,11 +807,64 @@ app.addEventListener('click',event=>{
   if(event.target.closest('[data-excluded]')){event.preventDefault();return;}
   if(ui.countryMenu!==null&&!event.target.closest('.country-selector'))closeCountry();
   if(ui.jointCountOpen&&!event.target.closest('.joint-count-selector'))closeJointCount();
-  if(event.target.matches('dialog')){const r=event.target.querySelector('.modal-pane').getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)closeModal();return;}
+  if(event.target.matches('dialog')){
+    if(event.target.matches('.mobile-info-sheet'))return;
+    const r=event.target.querySelector('.modal-pane').getBoundingClientRect();
+    if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dismissDialog(event.target);
+    return;
+  }
   const control=event.target.closest('[data-action],[data-pending]');if(!control||control.disabled)return;
   if(control.dataset.pending){event.preventDefault();window.dispatchEvent(new CustomEvent('prototype:design-needed',{detail:control.dataset.pending}));return;}
   const action=control.dataset.action,id=control.dataset.id;
-  if(action==='filter-toggle'){ui.openFilters[control.dataset.filterKey]=!ui.openFilters[control.dataset.filterKey];state.openFilters=ui.openFilters;save();render();return;}
+  if (action === 'save-search') {
+    state.searchSaved = !state.searchSaved;
+    control.dataset.saved = String(state.searchSaved);
+    control.setAttribute('aria-label', state.searchSaved ? 'Убрать из избранного' : 'Сохранить поиск');
+    if (state.searchSaved && control.matches(':hover')) {
+      control.classList.add('just-saved');
+      control.addEventListener('pointerleave', () => control.classList.remove('just-saved'), { once: true });
+    }
+    save();
+    return;
+  }
+  if (action === 'open-mobile-filters') {
+    ui.mobileFilters = { kind: control.dataset.filterKey, draft: structuredClone(state.filters), open: {} };
+    render();
+    return;
+  }
+  if (action === 'clear-quick-filter') {
+    const key = control.dataset.filterKey;
+    state.filters[key] = freshState().filters[key];
+    save();
+    render();
+    app.querySelector(`[data-focus="mobile-filter-${key}"]`)?.focus({preventScroll:true});
+    return;
+  }
+  if (action === 'close-mobile-filters' || action === 'apply-mobile-filters') {
+    closeMobileFilters(action === 'apply-mobile-filters');
+    return;
+  }
+  if (action === 'reset-mobile-filters') {
+    ui.mobileFilters.draft = freshState().filters;
+    render();
+    return;
+  }
+  if (action === 'reset-filter-section') {
+    const key = control.dataset.filterKey;
+    activeFilters()[key] = structuredClone(defaultFlightFilters[key]);
+    if (!ui.mobileFilters) save();
+    render();
+    const scope = app.querySelector('dialog[open]') || app;
+    const next = scope.querySelector(`[data-focus="filter-heading-${key}"]`) || scope.querySelector(`[data-filter="${key}"]:checked, [data-filter="${key}"]`);
+    next?.focus({preventScroll:true});
+    return;
+  }
+  if(action==='filter-toggle'){
+    const key=control.dataset.filterKey;
+    if(ui.mobileFilters) ui.mobileFilters.open[key]=ui.mobileFilters.open[key]===false;
+    else {ui.openFilters[key]=!ui.openFilters[key];state.openFilters=ui.openFilters;save();}
+    render();return;
+  }
   if(action==='reset-filters'){state.filters=freshState().filters;save();render();app.querySelector('main h1')?.focus({preventScroll:true});return;}
   if(action==='joint-count-toggle'){
     if(ui.jointCountOpen){closeJointCount(true);return;}
@@ -510,6 +886,7 @@ app.addEventListener('click',event=>{
   if(action==='jump-section'){event.preventDefault();jumpSection(control.dataset.section);return;}
   if(action==='step'){event.preventDefault();const next=Number(control.dataset.step);if(ui.step===1&&next>0){jumpSection(['','booking','services','payment'][next]);return;}navigate(next);return;}
   if(action==='details'){modalTrigger=control.dataset.focus;ui.modal=id;render();return;}
+  if(action==='tour-preview-details'){modalTrigger=control.dataset.focus;ui.modal='tour-preview';render();return;}
   if(action==='flight-info'){modalTrigger=control.dataset.focus;ui.modal='flight-info';render();return;}
   if(action==='payment-info'){modalTrigger=control.dataset.focus;ui.modal='payment-info-'+control.dataset.method;render();return;}
   if(action==='finance-info'){
@@ -522,10 +899,6 @@ app.addEventListener('click',event=>{
   if(action==='flight-transfer'){
     const e=state.flightExtras[id];e.privateTransfer=!e.privateTransfer;
     if(state.selected===id){state.services.transfer=e.privateTransfer;if(e.privateTransfer){state.services.toHotel=CHEAPEST_VEHICLE_INDEX;state.services.toAirport=CHEAPEST_VEHICLE_INDEX;}}
-  } else if(action==='flight-baggage'){
-    const e=state.flightExtras[id];const next=!(e.baggageOut&&e.baggageBack);e.baggageOut=next;e.baggageBack=next;
-  } else if(action==='modal-baggage'){
-    const e=state.flightExtras[id];e[control.dataset.direction]=!e[control.dataset.direction];
   } else if(action==='clear-form'){
     const section=control.dataset.section;
     if(section==='buyer')state.buyer=freshState().buyer;
@@ -578,13 +951,21 @@ app.addEventListener('input',event=>{
   const el=event.target;
   if(el.dataset.range){
     const key=el.dataset.range,i=Number(el.dataset.end),n=Number(el.value);
-    if(key==='maxFlight')state.filters[key]=n;
-    else {const range=state.filters[key];range[i]=i?Math.max(range[0],n):Math.min(range[1],n);el.value=range[i];}
-    const values=key==='maxFlight'?[0,state.filters[key]]:state.filters[key];
+    const filters=activeFilters();
+    if(key==='maxFlight')filters[key]=n;
+    else {const range=filters[key];range[i]=i?Math.max(range[0],n):Math.min(range[1],n);el.value=range[i];}
+    const values=key==='maxFlight'?[0,filters[key]]:filters[key];
     const caption=app.querySelector(`[data-range-caption="${key}"]`);caption.textContent=key==='maxFlight'?durationText(values[1]):values.map(clockText).join(' — ');
     el.setAttribute('aria-valuetext',key==='maxFlight'?durationText(values[1]):clockText(values[i]));
     const min=Number(el.min),max=Number(el.max),track=el.closest('.filter-range');track.style.setProperty('--start',((values[0]-min)/(max-min)*100)+'%');track.style.setProperty('--end',((values[1]-min)/(max-min)*100)+'%');
-    save();app.querySelector('.flights-list').innerHTML=flightResults();return;
+    refreshFilterPrices();
+    if(ui.mobileFilters) app.querySelector('[data-action="apply-mobile-filters"]').textContent=mobileFilterResultLabel();
+    else {
+      save();
+      app.querySelector('.flights-list').innerHTML = flightResults();
+      app.querySelector('.desktop-tour-price strong').textContent = 'от ' + money(quote(cheapestFlight()));
+    }
+    return;
   }
   if(el.dataset.field&&el.type!=='radio'){
     setPath(el.dataset.field,el.value);updateClearButtons();if(ui.invalid.has(el.dataset.field))refreshFieldFeedback(el);save();
@@ -603,12 +984,15 @@ app.addEventListener('input',event=>{
 });
 app.addEventListener('change',event=>{
   const el=event.target;
-  if(el.dataset.range){render();return;}
+  if(el.dataset.range){if(!ui.mobileFilters)render();return;}
   if(el.dataset.filter){
-    const group=el.dataset.filter;
-    if(Array.isArray(state.filters[group]))state.filters[group]=el.checked?[...state.filters[group],el.value]:state.filters[group].filter(v=>v!==el.value);
-    else state.filters[group]=el.type==='radio'?el.value:el.checked;
-    save();render();
+    const group=el.dataset.filter, filters=activeFilters();
+    if(Array.isArray(filters[group]))filters[group]=el.checked?[...filters[group],el.value]:filters[group].filter(v=>v!==el.value);
+    else filters[group]=el.type==='radio'?el.value:el.checked;
+    if(ui.mobileFilters) {
+      refreshFilterPrices();
+      app.querySelector('[data-action="apply-mobile-filters"]').textContent=mobileFilterResultLabel();
+    } else {save();render();}
   }else if(el.dataset.field&&el.type==='radio'){
     setPath(el.dataset.field,el.value);ui.invalid.delete(el.dataset.field);delete ui.errors[el.dataset.field];save();render();
   }else if(el.dataset.vehicle){
@@ -690,12 +1074,49 @@ app.addEventListener('keydown',event=>{
   else {ui.paymentMethod=nextMethod;state.paymentMethod=ui.paymentMethod;}
   save();render();app.querySelector(`[data-focus="${ui.paymentTab==='installments'?'finance-method-':'method-'}${nextMethod}"]`)?.focus({preventScroll:true});
 });
-app.addEventListener('cancel',event=>{if(event.target.matches('dialog')){event.preventDefault();closeModal();}},true);
+app.addEventListener('cancel',event=>{
+  if(!event.target.matches('dialog'))return;
+  event.preventDefault();
+  dismissDialog(event.target);
+},true);
+document.addEventListener('pointerdown',event=>{
+  const handle = event.target.closest('.mobile-sheet-handle');
+  if (!handle || !event.isPrimary) return;
+  const initialY = event.clientY;
+  const dialog = handle.closest('dialog');
+  if(event.pointerType==='touch' && dialog.matches('.mobile-info-sheet'))return;
+  const drag = new AbortController();
+  handle.setPointerCapture(event.pointerId);
+  handle.addEventListener('pointerup',end=>{
+    if (end.clientY - initialY >= 40 && dialog.isConnected) dismissDialog(dialog);
+  },{once:true,signal:drag.signal});
+  handle.addEventListener('lostpointercapture',()=>drag.abort(),{once:true});
+});
+document.addEventListener('touchstart',event=>{
+  const dialog=event.target.closest('dialog.mobile-info-sheet');
+  if(!dialog || dialog===event.target || dialog.scrollTop>0 || event.touches.length!==1)return;
+  const start=event.changedTouches[0];
+  const swipe=new AbortController();
+  dialog.addEventListener('touchcancel',()=>swipe.abort(),{once:true,signal:swipe.signal});
+  dialog.addEventListener('touchend',event=>{
+    swipe.abort();
+    const end=Array.from(event.changedTouches).find(touch=>touch.identifier===start.identifier);
+    if(!end || event.touches.length || dialog.scrollTop>0)return;
+    const distance=end.clientY-start.clientY;
+    if(distance>=40 && distance>Math.abs(end.clientX-start.clientX))dismissDialog(dialog);
+  },{once:true,passive:true,signal:swipe.signal});
+},{passive:true});
 document.addEventListener('pointerdown',event=>{if(ui.countryMenu!==null&&!event.target.closest('.country-selector'))closeCountry();if(ui.jointCountOpen&&!event.target.closest('.joint-count-selector'))closeJointCount();});
-window.addEventListener('popstate',()=>{ui.modal=null;ui.countryMenu=null;ui.jointCountOpen=false;routeFromUrl();render();});
+window.addEventListener('popstate',()=>{ui.modal=null;ui.mobileFilters=null;ui.countryMenu=null;ui.jointCountOpen=false;routeFromUrl();render();});
+mobileViewport.addEventListener('change',()=>{
+  ui.mobileFilters=null;
+  if(ui.modal==='tour-preview')ui.modal=null;
+  render();
+});
 if(!Number.isFinite(state.priceCheckStartedAt)){state.priceCheckStartedAt=Date.now();save();}
 setInterval(()=>{const text=priceTimerText();app.querySelectorAll('[data-timer]').forEach(el=>{if(el.textContent!==text)el.textContent=text;});},250);
 routeFromUrl();
+startFlightLoading();
 if(new URLSearchParams(location.search).has('reset'))navigate(0,true);else render();
 
-installLodgingInfo(img);
+installLodgingInfo(img,{viewport:mobileViewport,sheetHandle:mobileSheetHandle});

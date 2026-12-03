@@ -1,0 +1,327 @@
+/* Flight selection and one-page checkout at mobile widths. */
+@media (max-width: 767px) {
+  body:is(.mobile-flight-screen, .mobile-order-screen) { min-width: 0; background: var(--background); }
+  :is(.mobile-flight-screen, .mobile-order-screen) .fixed-page,
+  .mobile-flight-screen .flights-page,
+  .mobile-order-screen .checkout-page { width: 100%; }
+  .mobile-flight-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    width: 100%;
+    height: 48px;
+    padding: 0 16px;
+  }
+  .mobile-flight-header > span { display: flex; align-items: center; gap: 6px; font-size: 14px; line-height: 16px; font-weight: 500; }
+  .mobile-flight-screen .flights-page { padding: 16px 16px 24px; }
+  .mobile-tour-preview {
+    display: grid;
+    gap: 8px;
+    background: white;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 16px;
+  }
+  .mobile-tour-hotel, .mobile-tour-price { display: flex; justify-content: space-between; gap: 8px; }
+  .mobile-tour-hotel { align-items: flex-start; }
+  .mobile-tour-hotel h2 { font-size: 18px; line-height: 22px; margin-bottom: 2px; }
+  .mobile-flight-screen .banner-body { padding-inline-start: 12px; }
+  .mobile-flight-screen .banner-body > span { padding-block: 12px; font-size: 16px; line-height: 20px; }
+  .mobile-tour-hotel .hotel-photo { width: 40px; height: 40px; }
+  .mobile-tour-price { align-items: center; }
+  .mobile-tour-price strong { display: block; font-size: 22px; line-height: 26px; white-space: nowrap; }
+  .mobile-tour-price p { color: var(--grey); font-size: 12px; line-height: 14px; }
+  .mobile-tour-price .button { font-weight: 500; }
+  .mobile-flight-screen .steps, .mobile-filter-chips {
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin-inline-end: -16px;
+    padding-inline-end: 16px;
+  }
+  .mobile-flight-screen .steps > * { flex-shrink: 0; }
+  .mobile-flight-screen .page-heading { margin: 16px 0; }
+  .mobile-filter-chips { display: flex; gap: 8px; margin-bottom: 16px; }
+  .mobile-filter-chip {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 8px 10px;
+    background: white;
+    border-radius: 8px;
+    font-size: 14px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+  .mobile-filter-chip.is-filtered { background: var(--orange); color: white; }
+  .mobile-filter-chip:has(.mobile-filter-clear) { gap: 0; padding: 0; }
+  .mobile-filter-open { padding: 8px 0 8px 10px; }
+  .mobile-filter-clear { padding: 10px 10px 10px 4px; }
+  .mobile-filter-open:focus-visible, .mobile-filter-clear:focus-visible { outline-color: white; outline-offset: -2px; }
+  .mobile-filter-chip:focus-visible, .mobile-flight-screen .step:focus-visible { outline-offset: -2px; }
+  .mobile-flight-screen .flight-filter-loading { height: 32px; padding: 7px 12px; margin-bottom: 16px; }
+  .mobile-flight-screen .flight-filter-progress { margin-top: 4px; background: var(--background); border-radius: 2px; }
+  .mobile-flight-screen .flight-filter-progress img { display: none; }
+  .mobile-flight-screen .flight-filter-progress .flight-loading-fill { background: var(--lime); }
+  .mobile-flight-screen .flight-skeleton { grid-template-columns: minmax(0, 1fr); }
+  .mobile-flight-screen :is(.flight-skeleton-legs, .flight-skeleton-summary) { padding: 12px; gap: 12px; }
+  .mobile-flight-screen .flight-skeleton-summary { border-left: 0; border-top: 1px solid var(--line); }
+  .mobile-flight-screen .flight-skeleton-heading i:first-child { flex: none; width: 28px; height: 28px; }
+  .mobile-flight-screen .flight-skeleton-heading i:last-child { width: 70%; height: 28px; }
+  .mobile-flight-screen .flight-skeleton-route > i { width: 56px; height: 48px; }
+  .mobile-flight-screen .flight-skeleton-summary .flight-skeleton-heading { align-items: flex-start; }
+  .mobile-flight-screen .flight-skeleton-summary .flight-skeleton-heading i:last-child { flex: 1; height: 42px; }
+  .mobile-flight-screen .flight-skeleton-price i:last-child { width: 52%; }
+  .mobile-flight-screen .flight-card { display: block; min-height: 0; }
+  .mobile-flight-screen .flight-card-main { width: 100%; padding: 12px; gap: 12px; text-align: left; }
+  .mobile-flight-screen .flight-badge + .flight-card-main { padding-top: 18px; }
+  .flight-details-trigger { border-radius: 8px 8px 0 0; }
+  .flight-details-trigger:focus-visible { outline-offset: -2px; }
+  .mobile-flight-screen .flight-leg { width: 100%; gap: 6px; }
+  .mobile-flight-screen .airline-line { height: auto; gap: 4px; font-size: 12px; line-height: 14px; white-space: normal; }
+  .mobile-flight-screen .airline-line > span > span { display: block; }
+  .mobile-flight-screen .airline-logo { width: 28px; height: 28px; flex: none; }
+  .flight-card-path {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr) 56px;
+    grid-template-rows: auto 20px 14px;
+    column-gap: 6px;
+    font-size: 12px;
+    line-height: 14px;
+    align-items: end;
+  }
+  .flight-card-path > :nth-child(3n) { text-align: right; }
+  .flight-card-path > :last-child { grid-column: 3; text-align: right; }
+  .flight-card-path > strong { font-size: 16px; line-height: 20px; }
+  .flight-card-route-caption { text-align: center; }
+  .flight-card-route-line { display: flex; grid-area: 2 / 2 / 4 / 3; }
+  .flight-card-route-line > span {
+    display: flex;
+    flex: 1;
+    align-items: end;
+    height: 34px;
+    background: url('./assets/mobile/flight-line.svg') top left / 100% 20px no-repeat;
+  }
+  .flight-card-route-line > :last-child { justify-content: flex-end; }
+  .flight-card-route-line.connecting > :first-child { flex: 0 0 44px; background-image: url('./assets/mobile/flight-line-first.svg'); }
+  .flight-card-route-line.connecting > .route-stop {
+    flex: 0 0 50px;
+    justify-content: center;
+    background-image: url('./assets/mobile/flight-line-stop.svg');
+  }
+  .flight-card-route-line.connecting > :last-child { background-image: url('./assets/mobile/flight-line-last.svg'); }
+  .flight-card-route-line.long-connection > .route-stop { flex-basis: 58px; background-image: url('./assets/mobile/flight-line-stop-long.svg'); }
+  .flight-card-route-line.long-connection > :last-child { background-image: url('./assets/mobile/flight-line-last-short.svg'); }
+  .flight-card-route-line.connecting.multiple-connections > :first-child { flex: 1; }
+  .flight-card-route-line.connecting.multiple-connections > .route-stop { flex: 0 1 36px; min-width: 26px; }
+  .mobile-flight-screen .flight-badge { left: 12px; top: -12px; }
+  .mobile-flight-screen .flight-transfer-option { padding-inline-start: 8px; }
+  .mobile-flight-screen .flight-offer { border-left: 0; border-top: 1px solid var(--line); padding: 12px; gap: 12px; }
+  .flight-offer-info { display: flex; align-items: flex-start; gap: 4px; font-size: 12px; line-height: 14px; }
+  .flight-operator-mark { display: grid; place-items: center; width: 28px; height: 28px; flex: none; border-radius: 50%; background: var(--background); }
+  .flight-operator-mark.level { background: var(--lime); }
+  .flight-operator-mark.level img { transform: translateY(-1px); }
+  .mobile-flight-screen .offer-buttons { flex-direction: row; justify-content: space-between; align-items: center; gap: 12px; }
+  .mobile-flight-screen .offer-price { display: block; white-space: nowrap; }
+  .flight-offer-cashback { display: flex; align-items: center; gap: 4px; font-size: 12px; line-height: 14px; white-space: nowrap; }
+  .flight-offer-cashback img { width: 14px; height: 14px; }
+  .mobile-flight-screen .flights-empty { gap: 12px; padding: 24px; }
+  .mobile-flight-screen .flights-empty > div { gap: 2px; }
+  .mobile-flight-screen .flights-empty h2 { font-size: 18px; line-height: 22px; }
+  .mobile-flight-screen .flights-empty .button { height: 40px; max-width: 100%; padding: 12px 16px; font-size: 14px; line-height: 16px; }
+
+  .mobile-dialog {
+    width: 100%;
+    max-width: none;
+    max-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--background);
+    color: #000;
+    overscroll-behavior: contain;
+  }
+  .mobile-dialog::backdrop { background: rgba(0,0,0,.4); }
+  .mobile-filters-full, .mobile-order-dialog { height: 100dvh; }
+  .mobile-dialog > .modal-pane { padding: 0; }
+  .mobile-filters-full > .modal-pane { min-height: 100%; display: flex; flex-direction: column; }
+  .mobile-dialog-header {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 48px;
+    padding: 8px 8px 8px 12px;
+    background: white;
+  }
+  .mobile-dialog-header h2 { font-size: 18px; line-height: 22px; }
+  .mobile-dialog-header .modal-close { position: static; flex-shrink: 0; background: var(--background); }
+  .mobile-filters-full .mobile-dialog-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    padding-inline: 0;
+  }
+  .mobile-filters-full .mobile-dialog-header .mobile-filter-reset { justify-self: start; margin-inline-start: 12px; }
+  .mobile-filters-full .mobile-dialog-header .modal-close { justify-self: end; margin-inline-end: 8px; }
+  .mobile-filter-reset { color: var(--orange); font-size: 14px; line-height: 16px; }
+  .mobile-filters-full .filters { background: transparent; gap: 12px; border-radius: 0; padding: 12px; }
+  .mobile-dialog .filter-group, .mobile-dialog .extra-filter {
+    background: white;
+    border: 0;
+    border-radius: 8px;
+    padding: 12px;
+    gap: 12px;
+  }
+  .mobile-dialog .filter-group::after { display: none; }
+  .mobile-dialog .filter-heading, .mobile-dialog .filter-group h3, .mobile-filter-sheet h2 { font-size: 16px; line-height: 20px; }
+  .mobile-dialog .filter-section-header { font-size: 16px; line-height: 20px; }
+  .mobile-dialog .airline-filter > span:first-of-type { flex: 1; }
+  .mobile-filter-footer { padding: 0 12px max(12px,env(safe-area-inset-bottom)); }
+  .mobile-filters-full .mobile-filter-footer { position: sticky; bottom: 0; background: var(--background); padding-top: 12px; margin-top: auto; }
+  .mobile-filter-footer .button { width: 100%; }
+  .mobile-bottom-sheet { position: fixed; inset: auto 0 0; margin: 0; border-radius: 8px 8px 0 0; }
+  .mobile-filter-sheet .filter-group { margin: 0 12px 12px; font-size: 14px; line-height: 16px; }
+  .mobile-filter-sheet .filter-group > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .mobile-sheet-handle { display: grid; place-items: center; height: 26px; touch-action: none; }
+  .mobile-sheet-handle::before { content: ''; width: 40px; height: 2px; border-radius: 2px; background: var(--pale); }
+
+  .mobile-order-content, .mobile-order-dialog .modal-layout { padding: 12px; }
+  .mobile-order-dialog .modal-pane > .steps { margin: 12px 12px 0; padding: 0; }
+  .mobile-order-dialog .modal-layout { display: flex; flex-direction: column; gap: 12px; }
+  .mobile-order-dialog .modal-layout > * { width: 100%; }
+  .mobile-order-dialog .main-column, .mobile-order-dialog .summary-card { display: flex; flex-direction: column; gap: 12px; }
+  .mobile-order-dialog .summary-card { background: transparent; }
+  .mobile-order-dialog .summary-section::after { display: none; }
+  .mobile-order-dialog .panel, .mobile-order-dialog .summary-section, .mobile-order-dialog .summary-total { padding: 12px; border-radius: 8px; background: white; }
+  .mobile-order-dialog .modal-flight-leg,
+  .mobile-order-dialog .modal-flight-features,
+  .mobile-order-dialog .modal-transfer { gap: 12px; }
+  .mobile-order-dialog .modal-flight-leg h2, .mobile-order-dialog .modal-transfer h2 { font-size: 18px; line-height: 22px; }
+  .mobile-order-dialog .route-stops > div { column-gap: 12px; }
+  .mobile-order-dialog .modal-connection { padding: 12px 0; }
+  .mobile-order-dialog .modal-flight-features,
+  .mobile-order-dialog .private-transfer-choice { padding-top: 12px; }
+  .mobile-order-dialog .modal-transfer .private-transfer-choice { display: grid; grid-template-columns: 20px 1fr auto 40px; gap: 8px; }
+  .mobile-order-dialog .private-transfer-choice > div { min-width: 0; }
+  .mobile-order-dialog .lodging-details { font-size: 16px; line-height: 20px; }
+  .mobile-order-dialog .lodging-item > div { gap: 0; }
+  .tour-modal.mobile-order-dialog .price-rows > div { align-items: baseline; gap: 16px; }
+  .tour-modal.mobile-order-dialog .summary-total { align-items: baseline; }
+
+  :is(.mobile-flight-screen, .mobile-order-screen) .payment-info-modal {
+    width: calc(100% - 24px);
+    max-width: none;
+    max-height: calc(100dvh - 24px);
+    overscroll-behavior: contain;
+  }
+  :is(.mobile-flight-screen, .mobile-order-screen) .payment-info-modal .modal-pane { padding: 16px; }
+  :is(.mobile-flight-screen, .mobile-order-screen) .payment-info-modal h2 { padding-right: 32px; }
+  :is(.mobile-flight-screen, .mobile-order-screen) :is(.lodging-info-content, .lodging-gallery) { width: 100%; }
+  :is(.mobile-flight-screen, .mobile-order-screen) .lodging-gallery { height: auto; }
+  :is(.mobile-flight-screen, .mobile-order-screen) .lodging-photo-track { display: flex; }
+  :is(.mobile-flight-screen, .mobile-order-screen) .lodging-info-photo { width: 100%; height: auto; aspect-ratio: 3 / 2; }
+  :is(.mobile-flight-screen, .mobile-order-screen) :is(.lodging-hotel-badges > span, .lodging-amenity span) { white-space: normal; }
+
+  .mobile-order-screen .mobile-flight-header { position: static; }
+  .mobile-checkout-header {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    display: flex;
+    justify-content: space-between;
+    gap: 4px;
+    padding: 12px;
+    background: white;
+  }
+  .mobile-checkout-progress { padding: 0; gap: 6px; flex: none; }
+  .mobile-checkout-progress .progress-item { gap: 0; font-size: 14px; line-height: 16px; white-space: nowrap; }
+  .mobile-checkout-progress .progress-symbol { display: grid; place-items: center; width: 16px; height: 16px; }
+  .mobile-checkout-progress .progress-icon { width: auto; height: auto; }
+  .mobile-checkout-overview { min-width: 0; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-end; gap: 4px; text-align: right; }
+  .mobile-checkout-overview strong { display: block; font-size: 18px; line-height: 22px; white-space: nowrap; }
+  .mobile-checkout-overview p, .mobile-checkout-details { color: var(--grey); font-size: 12px; line-height: 14px; }
+  .mobile-checkout-details { display: flex; align-items: center; gap: 2px; white-space: nowrap; }
+  .mobile-checkout-order .mobile-order-content { display: grid; gap: 12px; }
+
+  .mobile-order-screen .combined-page { padding: 16px 16px 24px; }
+  .mobile-order-screen .combined-page > .checkout-layout { display: block; }
+  .mobile-order-screen .combined-content { gap: 24px; }
+  .mobile-order-screen .checkout-section { gap: 16px; scroll-margin-top: 100px; }
+  .mobile-order-screen .section-heading :is(h1, h2) { font-size: 22px; line-height: 26px; }
+  .mobile-order-screen .combined-content .main-column { gap: 16px; min-width: 0; }
+  .mobile-order-screen #booking-form .panel { padding: 16px; gap: 16px; }
+  .mobile-order-screen #booking-form h2 { font-size: 18px; line-height: 22px; margin-bottom: 0; }
+  .mobile-order-screen #booking-form .form-row { grid-template-columns: minmax(0, 1fr); }
+  .mobile-order-screen #booking-form :is(input, button) { scroll-margin-top: 100px; }
+  .mobile-order-screen #booking-form .field-label { color: var(--grey); }
+  .mobile-order-screen .gender-field label { position: relative; }
+  .mobile-order-screen .passport-warning { padding: 16px; gap: 8px; }
+  .mobile-order-screen .tourist-presets { overflow-x: auto; scrollbar-width: none; margin-inline-end: -16px; padding-inline-end: 16px; }
+  .mobile-order-screen .preset-wrap:focus-visible, .mobile-order-screen .preset:focus-visible { outline-offset: -2px; }
+
+  .mobile-order-screen .service-card { flex-direction: column; align-items: stretch; padding: 16px; }
+  .mobile-service-header { display: flex; gap: 8px; }
+  .mobile-service-side { display: flex; flex-direction: column; justify-content: space-between; gap: 16px; flex: none; }
+  .mobile-order-screen .service-copy { flex: 1; min-width: 0; width: auto; padding: 0; gap: 2px; }
+  .mobile-order-screen .service-price-switch { position: static; justify-content: space-between; gap: 12px; }
+  .mobile-order-screen .service-card > .service-extra { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 16px; }
+  .mobile-order-screen .vehicle-choice > span:first-of-type { flex: 1; min-width: 0; white-space: normal; }
+  .mobile-order-screen :is(.joint-order-input, .service-extra textarea) { width: 100%; }
+
+  .mobile-order-screen .combined-page .payment-panel { padding: 16px; }
+  .mobile-order-screen .payment-panel .tabs { align-items: stretch; }
+  .mobile-order-screen .payment-panel .tab { flex: 1; min-width: 0; min-height: 52px; height: auto; justify-content: flex-start; gap: 6px; padding: 10px 8px; font-size: 14px; line-height: 16px; white-space: normal; }
+  .mobile-order-screen .tab-icon { width: 20px; height: 20px; }
+  .mobile-order-screen .rewards-row .button { padding-inline: 8px; }
+  .mobile-order-screen .rewards-field { min-width: 0; }
+  .mobile-order-screen .after-detail-copy { flex: 1; min-width: 0; width: auto; }
+  .mobile-order-screen .method-row { height: auto; min-height: 36px; }
+  .mobile-order-screen .bank-card-form { padding: 12px; gap: 12px; }
+  .mobile-order-screen .bank-card-intro { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 2px 8px; }
+  .mobile-order-screen .bank-card-intro > div { display: contents; }
+  .mobile-order-screen .bank-card-intro .card-brands { grid-area: 1 / 2; }
+  .mobile-order-screen .bank-card-intro p { grid-column: 1 / -1; margin-top: 0; }
+  .mobile-order-screen .card-input-row { gap: 8px; }
+  .mobile-order-screen .paylate-widget { padding: 12px; }
+  .mobile-order-screen .stage-plans { overflow-x: auto; }
+  .mobile-order-screen .stage-plan { flex-basis: 140px; min-width: 140px; }
+  .mobile-order-screen :is(.stage-plan strong, .finance-term, .quarter-payments strong) { white-space: normal; }
+  .mobile-order-screen .finance-term { padding: 8px; }
+  .mobile-order-screen .quarter-payments > div:first-child { padding-right: 12px; }
+  .mobile-order-screen .quarter-fee { font-size: 14px; line-height: 16px; }
+  .mobile-order-screen .split-widget { height: auto; aspect-ratio: 373 / 282; container-type: inline-size; }
+  .mobile-order-screen .split-widget-image { width: 110.7%; height: 100.7%; left: -3.75%; top: -0.7%; }
+  .mobile-order-screen .split-terms { left: 5.23%; top: 26.95%; width: 88.47%; height: 12.77%; padding: 1.07cqw; border-radius: 4.29cqw; }
+  .mobile-order-screen .split-terms .finance-terms { height: 100%; }
+  .mobile-order-screen .split-terms .finance-term { padding: 0; font-size: 3.75cqw; line-height: 1; }
+  .mobile-order-screen .split-widget-question { left: 87.4%; top: 10.64%; width: 5.36%; height: 7.09%; }
+  .mobile-order-screen .split-badge { left: 58.58%; top: 24.65%; width: 6.97%; height: 4.96%; }
+  .mobile-order-screen .split-badge img { left: -62.33cqw; top: -19.17cqw; width: 110.7cqw; height: 76.14cqw; }
+  .mobile-order-screen .split-dates, .mobile-order-screen .split-future { top: 68.09%; font-size: 3.75cqw; line-height: 4.83cqw; }
+  .mobile-order-screen .split-dates { left: 5.23%; width: 26.27%; height: 12.77%; }
+  .mobile-order-screen .split-future { left: 32.71%; width: 67.02%; min-height: 12.77%; }
+  .mobile-order-screen .split-future small { font-size: 3.22cqw; line-height: 4.29cqw; }
+  .mobile-order-screen .vanta-long { grid-template-columns: 1fr; }
+  .mobile-order-screen .success-page { min-height: calc(100dvh - 48px); padding: 16px; gap: 16px; }
+  .mobile-order-screen .success-page > .steps { align-self: stretch; overflow-x: auto; }
+  .mobile-order-screen .success-page :is(.success-copy, .button) { width: 100%; }
+
+}
+
+@media (max-width: 350px) {
+  .mobile-flight-screen .flight-skeleton-summary .flight-skeleton-heading i:last-child { height: 56px; }
+  .flight-card-path { grid-template-columns: 49px minmax(0, 1fr) 49px; }
+  .flight-card-route-caption { font-size: 11px; }
+  .mobile-flight-screen .offer-buttons { gap: 6px; }
+  .mobile-flight-screen .offer-buttons > .button { padding-inline: 8px; font-size: 12px; }
+  .mobile-flight-screen .flight-card .offer-price { font-size: 20px; }
+  .mobile-order-dialog .route-stops > div > span:last-child { font-size: 14px; }
+}
+
+@media (max-width: 335px) {
+  .mobile-flight-screen .flight-skeleton-leg:last-child .flight-skeleton-heading i:last-child { height: 42px; }
+}

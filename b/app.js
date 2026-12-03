@@ -1,8 +1,8 @@
-import { installLodgingInfo } from './lodging-info.js?v=mobile-sheet';
+import { installLodgingInfo } from './lodging-info.js?v=lodging-page-button-states';
 import { assets } from './asset-map.js?v=sticky-modal-header';
 import { PAYMENT_INFO } from './payment-info.js';
 import { FINANCE_DEFAULTS, FINANCE_METHODS, FINANCE_INFO, financeIcon, financeDetails } from './financing.js?v=mobile-payment';
-import { STEPS, ROUTES, FLIGHTS, PRESETS, VEHICLES, CHEAPEST_VEHICLE_INDEX, DEFAULT_TRANSFER_COST, WISHES, COUNTRIES, DEMO_PROMO, priceCheckSeconds, transferSelected, transferCost, sameDocument, presetOwner, freshState, selectedFlight, cardTotal, totals, matchingFlights, bookingErrors, BAGGAGE_PRICE, baggageOptions, baggageAllowances, baggageAdditions, arrivesNextDay, returnStopover, STOPOVER_AIRPORT, flightLegType } from './model.js?v=charter-flights';
+import { STEPS, ROUTES, FLIGHTS, PRESETS, VEHICLES, CHEAPEST_VEHICLE_INDEX, DEFAULT_TRANSFER_COST, WISHES, COUNTRIES, DEMO_PROMO, priceCheckSeconds, transferSelected, transferCost, sameDocument, presetOwner, freshState, selectedFlight, cardTotal, totals, matchingFlights, bookingErrors, baggageAllowances, baggageAdditions, arrivesNextDay, flightStopovers, flightLegType, timeMinutes } from './model.js?v=flight-stopovers';
 
 const KEY = 'level-travel-checkout-b-v1';
 let state = freshState();
@@ -193,18 +193,16 @@ const QUICK_FILTERS = { baggage: 'С багажом', connections: 'Переса
 function quickFilterRows(key) {
   return key === 'baggage'
     ? checkRow('baggage','all','Все','radio') + checkRow('baggage','included','С багажом','radio') + checkRow('baggage','20kg','С багажом от 20 кг','radio')
-    : checkRow('connections','direct','Прямой перелёт') + checkRow('connections','one','1 пересадка');
+    : checkRow('connections','direct','Прямой перелёт') + checkRow('connections','one','1 пересадка') + checkRow('connections','two','2 пересадки');
 }
 function filters() {
-  const group = (key, title, content, extra = '') => `<section class="filter-group"><div class="filter-section-header"><h3>${title}</h3>${resetFilterButton(key,title)}</div>${content}${extra}</section>`;
-  const banner = ui.banner ? `<div class="flight-banner"><button type="button" class="banner-body" data-action="flight-info" data-focus="flight-info"><span>Что такое регулярные, чартертные и блочные рейсы?</span>${img('flight-filters','imgPlane','banner-plane')}</button><button type="button" class="banner-close" data-action="dismiss-banner" aria-label="Скрыть подсказку">${img('flight-filters','imgXMark')}</button></div>` : '';
+  const group = (key, title, content) => `<section class="filter-group"><div class="filter-section-header"><h3>${title}</h3>${resetFilterButton(key,title)}</div>${content}</section>`;
   return `<aside class="filters" aria-label="Фильтры перелётов" data-node-id="15961:64404">
     ${group('confirmation','Скорость подтверждения', checkRow('confirmation','instant','Моментальное подтверждение','radio') + checkRow('confirmation','quick','Быстрое подтверждение','radio') + checkRow('confirmation','all','Все туры','radio'))}
     ${group('operator','Туроператор',checkRow('operator','Level.Travel','Level.Travel') + checkRow('operator','Biblio Globus','Библио Глобус'))}
     ${group('connections','Пересадки',quickFilterRows('connections'))}
     ${group('duration','Длительность пересадок',[['short','до 3 часов'],['medium','от 3 до 6 часов'],['long','от 6 до 12 часов'],['longest','больше 12 часов']].map(v=>checkRow('duration',...v)).join(''))}
-    ${group('flightType','Тип рейса',checkRow('flightType','block','Блочный рейс')+checkRow('flightType','regular','Регулярный рейс')+checkRow('flightType','charter','Чартерный рейс'),ui.mobileFilters ? banner : '')}
-    ${!ui.mobileFilters && banner ? `${banner}<div class="filter-divider" aria-hidden="true"></div>` : ''}
+    ${group('flightType','Тип рейса',checkRow('flightType','block','Блочный рейс')+checkRow('flightType','regular','Регулярный рейс')+checkRow('flightType','charter','Чартерный рейс'))}
     ${group('baggage','С багажом',quickFilterRows('baggage'))}
     ${group('transfer','Трансфер',checkRow('transfer','all','Все','radio')+checkRow('transfer','included','Трансфер включен','radio')+checkRow('transfer','paid','Доступен платный трансфер','radio'))}
     ${expandedFilters()}
@@ -234,6 +232,7 @@ function airlineImage(airline, cls = 'airline-logo') {
   return airline === 'S7' ? img('flight-card','imgAirlineLogo',cls,'S7 Airlines') : airline === 'Победа' ? img('flight-second','imgAirlineLogo',cls,'Победа') : img('flight-card','imgAirlineLogo1',cls,'Pegasus Airlines');
 }
 const FLIGHT_TYPE_LABELS = { regular: 'Регулярный', charter: 'Чартерный', block: 'Блочный' };
+const connectionLabel = count => count ? `${count} ${plural(count, 'пересадка', 'пересадки', 'пересадок')}` : 'Прямой';
 function flightLeg(f, back, extras) {
   const airline = back ? f.back : f.outbound;
   const hand = back ? f.handBack : f.handOut;
@@ -241,7 +240,9 @@ function flightLeg(f, back, extras) {
   const shortDate = back ? '20 ноя' : '13 ноя';
   const earlyDeparture=Number((back?f.backTime:f.outTime).split(':')[0])<6;
   const moscow = (back ? f.backAirport : f.outAirport).split(', ').at(-1);
-  const connection = back && f.transfer;
+  const stopovers = flightStopovers(f, back);
+  const connection = connectionLabel(stopovers.length);
+  const connectionDetails = stopovers.map(({ airport, arrival, departure }) => `${airport.city} · ${shortDuration(departure - arrival)}`).join(', ');
   const cities = back ? ['Анталья', 'Москва'] : ['Москва', 'Анталья'];
   const airports = back ? ['AYT', moscow] : [moscow, 'AYT'];
   const duration = back ? f.backDuration : f.outDuration || '5 ч 10 м';
@@ -253,11 +254,11 @@ function flightLeg(f, back, extras) {
     </span></span>
     <span class="flight-card-path">
       <span class="muted">${shortDate}</span>
-      <span class="flight-card-route-caption muted" title="${connection ? 'Пересадка ' + connection : 'Прямой'}">${duration} в пути · ${connection ? '1 пересадка' : 'Прямой'}</span>
+      <span class="flight-card-route-caption muted" title="${connectionDetails || connection}">${duration} в пути · ${connection}</span>
       <span class="muted">${back && arrivesNextDay(f) ? '21 ноя' : shortDate}</span>
       <strong>${back ? f.backTime : f.outTime}</strong>
-      <span class="flight-card-route-line${connection ? ' connecting' : ''}${connection && f.id === 's7-pegasus-longest' ? ' long-connection' : ''}">
-        <span>${airports[0]}</span>${connection ? `<span>${STOPOVER_AIRPORT.code}</span>` : ''}<span>${airports[1]}</span>
+      <span class="flight-card-route-line${stopovers.length ? ' connecting' : ''}${stopovers.length > 1 ? ' multiple-connections' : ''}${back && f.id === 's7-pegasus-longest' ? ' long-connection' : ''}">
+        <span>${airports[0]}</span>${stopovers.map(({ airport }, index) => `${index ? '<span aria-hidden="true"></span>' : ''}<span class="route-stop">${airport.code}</span>`).join('')}<span>${airports[1]}</span>
       </span>
       <strong>${back ? f.backArrival : f.outArrival}</strong>
       <span class="muted">${cities[0]}</span><span class="muted">${cities[1]}</span>
@@ -266,29 +267,22 @@ function flightLeg(f, back, extras) {
 }
 function flightCard(f) {
   const e = state.flightExtras[f.id];
-  const baggage = baggageOptions(f);
-  const baggageLabel = baggage.length === 2 ? 'Багаж туда и обратно' : baggage[0]?.label.replace(' на перелёт', '');
-  const baggagePrice = BAGGAGE_PRICE * baggage.length;
-  const baggageAdded = baggage.every(({key}) => e[key]);
   const mobile = mobileFlights();
   const privateTransfer = f.includedPrivateTransfer || e.privateTransfer;
-  const returnBaggageOnly = baggage.length === 1 && baggage[0].key === 'baggageBack';
-  const extras = f.includedPrivateTransfer ? [] : [
-    ['Индивидуальный', 'трансфер', quotedTransfer(f), 'flight-transfer', e.privateTransfer],
-  ];
-  if (baggage.length) {
-    const [firstLine, secondLine] = baggage.length === 2 ? ['Багаж туда и', 'обратно'] : [baggageLabel, ''];
-    extras.push([firstLine, secondLine, baggagePrice, 'flight-baggage', baggageAdded]);
-  }
-  const extraOptions = extras.map(([firstLine,secondLine,price,action,on]) => `<label class="extra-choice">
-    <span>${firstLine}<br>${secondLine ? secondLine + ' ' : ''}<span class="extra-price">+ ${money(price)}</span></span>
-    <input type="checkbox" data-action="${action}" data-id="${f.id}" data-focus="${action}-${f.id}" ${on ? 'checked' : ''}>
-  </label>`).join('');
+  const transferOption = f.includedPrivateTransfer ? '' : `<button type="button" class="flight-transfer-option" role="switch"
+    aria-checked="${e.privateTransfer}" aria-label="Индивидуальный трансфер" aria-describedby="flight-transfer-price-${f.id}"
+    data-action="flight-transfer" data-id="${f.id}" data-focus="flight-transfer-${f.id}">
+    <span class="flight-transfer-copy">
+      <span>Индивидуальный трансфер</span>
+      <span class="flight-transfer-price" id="flight-transfer-price-${f.id}">+ ${money(quotedTransfer(f))}</span>
+    </span>
+    <span class="switch${e.privateTransfer ? ' is-on' : ''}" aria-hidden="true"><span></span></span>
+  </button>`;
   const operator = f.operator || 'Level.Travel';
   const operatorIcon = f.operator ? 'biblio' : 'level';
   const transfer = privateTransfer ? 'Индивидуальный трансфер' : 'Групповой трансфер включен';
   const price = quote(f);
-  return `<article class="flight-card${mobile ? '' : ' desktop-flight-card'}" data-flight="${f.id}">
+  return `<article class="flight-card${mobile ? '' : ' desktop-flight-card'}" id="flight-${f.id}" data-flight="${f.id}">
     ${f.badge ? `<span class="flight-badge">${f.badge}</span>` : ''}
     <button type="button" class="flight-card-main flight-details-trigger" data-action="details" data-id="${f.id}" data-focus="details-${f.id}" aria-label="Детали заказа: ${f.outbound}, ${f.outTime}; обратно ${f.back}, ${f.backTime}">
       ${flightLeg(f,false,e)}${flightLeg(f,true,e)}
@@ -299,7 +293,7 @@ function flightCard(f) {
         : mobileIcon('flight-operator-' + operatorIcon)}</span>
         <div><p>Тур от ${operator} · 7 ночей в отеле</p><p>Страховка включена · ${transfer} · Моментальное подтверждение</p></div>
       </div>
-      ${extraOptions ? `<div class="flight-extras${returnBaggageOnly ? ' return-baggage' : ''}">${extraOptions}</div>` : ''}
+      ${transferOption}
       <div class="offer-buttons">
         <div><strong class="offer-price">${money(price)}</strong><span class="flight-offer-cashback">${mobileIcon('cashback')}Кешбэк + ${formatNumber(Math.floor(price / 100))}</span></div>
         <button type="button" class="button primary small" data-action="details" data-id="${f.id}" data-focus="start-booking-${f.id}" aria-haspopup="dialog">Начать бронирование</button>
@@ -324,7 +318,7 @@ function flightFiltersLoading(elapsed) {
 }
 function flightResultsLoading(elapsed) {
   const skeletonLeg = `<div class="flight-skeleton-leg"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-route"><i></i><i></i><i></i></div></div>`;
-  const skeletonCard = `<div class="flight-skeleton" aria-hidden="true"><div class="flight-skeleton-legs">${skeletonLeg.repeat(2)}</div><div class="flight-skeleton-summary"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-options"><i></i><i></i></div><div class="flight-skeleton-price"><i></i><i></i></div></div></div>`;
+  const skeletonCard = `<div class="flight-skeleton" aria-hidden="true"><div class="flight-skeleton-legs">${skeletonLeg.repeat(2)}</div><div class="flight-skeleton-summary"><div class="flight-skeleton-heading"><i></i><i></i></div><div class="flight-skeleton-options"><i></i></div><div class="flight-skeleton-price"><i></i><i></i></div></div></div>`;
   return `<div class="flight-results-loading" data-flight-results-loading><span class="flight-loading-fill" aria-hidden="true" style="--duration:${flightLoadingResultsMs}ms;--elapsed:${elapsed}ms"></span><p role="status">Получаем рейсы от <strong data-flight-loading-operator>${flightLoadingOperator(elapsed)}…</strong></p></div>${skeletonCard.repeat(3)}`;
 }
 function startFlightLoading() {
@@ -371,7 +365,11 @@ function flightsPage() {
   const elapsed = flightLoadingElapsed();
   const mobile = mobileFlights();
   const filterContent = elapsed < flightLoadingFiltersMs ? flightFiltersLoading(elapsed) : mobile ? mobileFlightFilters() : filters();
-  const resultContent = `<div class="flights-list">${flightResults()}</div>`;
+  const banner = ui.banner ? `<div class="flight-banner">
+    <button type="button" class="banner-body" data-action="flight-info" data-focus="flight-info" aria-haspopup="dialog"><span>Что такое регулярные, чартерные и блочные рейсы?</span>${img('flight-filters','imgPlane','banner-plane')}</button>
+    <button type="button" class="banner-close" data-action="dismiss-banner" aria-label="Скрыть подсказку">${img('flight-filters','imgXMark')}</button>
+  </div>` : '';
+  const resultContent = `<div class="flight-list-section">${banner}<div class="flights-list">${flightResults()}</div></div>`;
   if (mobile) return filterContent + resultContent;
   return `<div class="flights-layout"><div class="desktop-flight-filters">${saveSearchButton()}${filterContent}</div><div class="flight-results">${tourPreview(false)}${resultContent}</div></div>`;
 }
@@ -517,19 +515,18 @@ function summaryFlight(f, back) {
   const baggageWeight = baggageAllowances(f, state.flightExtras[f.id])[Number(back)];
   const date = back ? '20 ноя, пт' : '13 ноя, пт';
   const airport = 'Анталья, Анталья, AYT';
-  const row = (asset, title, caption = '') => `<div class="summary-flight-row">${img(ctx,asset,'icon')}<div><strong>${title}</strong>${caption ? `<p class="muted">${caption}</p>` : ''}</div></div>`;
+  const row = (asset, title, caption = '', context = ctx) => `<div class="summary-flight-row">${img(context,asset,'icon')}<div><strong>${title}</strong>${caption ? `<p class="muted">${caption}</p>` : ''}</div></div>`;
   const stop = (asset, time, place, day = date) => row(asset,`${time}, ${day}`,place);
-  let connection = '';
-  if (back && f.transfer) {
-    const { arrival, departure } = returnStopover(f);
-    const airport = STOPOVER_AIRPORT.city + ', ' + STOPOVER_AIRPORT.name;
-    const transfer = `Пересадка, ${f.transfer}`;
-    connection = mobileOrderStep()
-      ? stop('imgPlane1',clockText(arrival),airport) + row('imgFrame',transfer) + stop('imgPlane',clockText(departure),airport)
-      : row('imgFrame',transfer,airport);
-  }
+  const stopovers = flightStopovers(f, back);
+  const connections = stopovers.map(({ airport, arrival, departure }) => {
+    const place = `${airport.city}, ${airport.name}`;
+    const transfer = `Пересадка, ${shortDuration(departure - arrival)}`;
+    return mobileOrderStep()
+      ? stop('imgPlane1',clockText(arrival),place) + row('imgFrame',transfer,'','summary-return') + stop('imgPlane',clockText(departure),place)
+      : row('imgFrame',transfer,place,'summary-return');
+  }).join('');
   const airline = back ? f.back : f.outbound;
-  return `<div class="summary-flight"><div class="summary-airline">${airlineImage(airline,'summary-airline-logo')}<div><strong>${airline === 'S7' ? 'S7 Airlines' : airline}</strong><p class="muted">${flightLabel(f, back)} · Эконом · ${back && f.transfer ? '1 пересадка' : 'Прямой'} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div></div>${stop('imgPlane',back ? f.backTime : f.outTime,back ? airport : 'Москва, '+f.outAirport)}${connection}${stop('imgPlane1',back ? f.backArrival : f.outArrival,back ? 'Москва, '+f.backAirport : airport,back && arrivesNextDay(f) ? '21 ноя, сб' : date)}${row('imgCabin',`Ручная кладь${hand ? ' '+hand : ''}`,`1 место${hand ? ' до '+hand+'/чел.' : '/чел.'}${!back && hand ? ' не более 55x40x23 см' : ''}`)}<div class="summary-flight-row ${baggageWeight ? '' : 'pale'}">${baggageWeight?img(back?'modal-return':'modal-outbound','imgLuggage1','icon'):img(ctx,'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>`;
+  return `<div class="summary-flight"><div class="summary-airline">${airlineImage(airline,'summary-airline-logo')}<div><strong>${airline === 'S7' ? 'S7 Airlines' : airline}</strong><p class="muted">${flightLabel(f, back)} · Эконом · ${connectionLabel(stopovers.length)} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div></div>${stop('imgPlane',back ? f.backTime : f.outTime,back ? airport : 'Москва, '+f.outAirport)}${connections}${stop('imgPlane1',back ? f.backArrival : f.outArrival,back ? 'Москва, '+f.backAirport : airport,back && arrivesNextDay(f) ? '21 ноя, сб' : date)}${row('imgCabin',`Ручная кладь${hand ? ' '+hand : ''}`,`1 место${hand ? ' до '+hand+'/чел.' : '/чел.'}${!back && hand ? ' не более 55x40x23 см' : ''}`)}<div class="summary-flight-row ${baggageWeight ? '' : 'pale'}">${baggageWeight?img(back?'modal-return':'modal-outbound','imgLuggage1','icon'):img(ctx,'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>`;
 }
 function touristsSummary() {
   return state.tourists.map(t=>`<div class="summary-person"><strong>${esc([t.firstName,t.lastName].filter(Boolean).join(' '))}</strong><p class="muted">${[t.gender ? t.gender === 'male' ? 'Муж.' : 'Жен.' : '',t.birth,t.passport,t.expiry].filter(Boolean).map(esc).join(' · ')}</p></div>`).join('');
@@ -725,17 +722,27 @@ function paymentPage() {
 function modalLeg(f,back) {
   const ctx = back?'modal-return':'modal-outbound', e=state.flightExtras[f.id];
   const airline=back?f.back:f.outbound, hand=back?f.handBack:f.handOut;
-  const direction = back ? 'baggageBack' : 'baggageOut';
   const baggageWeight = baggageAllowances(f, e)[Number(back)];
-  const canAddBaggage = baggageOptions(f).some(({key}) => key === direction);
   const startTime=back?f.backTime:f.outTime, finishTime=back?f.backArrival:f.outArrival;
   const date=back?'20 ноя, пт':'13 ноя, пт';
-  const connection=back&&f.transfer;
-  const routeSegment=(start,end,origin,originAirport,destination,destinationAirport,duration,segmentDate=date)=>`<div class="modal-route"><div class="route-track">${img(ctx,'imgFrame')}</div><div class="route-stops"><div><strong>${start}</strong><strong>${origin}</strong><span>${segmentDate}</span><span>${originAirport}</span></div><p class="muted">${duration} в полете</p><div><strong>${end}</strong><strong>${destination}</strong><span>${back&&arrivesNextDay(f)?'21 ноя, сб':segmentDate}</span><span>${destinationAirport}</span></div></div></div>`;
-  const stopover = connection ? returnStopover(f) : null;
-  const { city: stopCity, name: stopAirport } = STOPOVER_AIRPORT;
-  return `<section class="panel modal-flight-leg"><div><h2>Перелёт ${back?'обратно':'туда'}</h2><p class="muted">${connection?'1 пересадка':'Прямой'} · ${back ? f.backDuration : f.outDuration || '5 ч 10 м'} в пути</p></div>${connection?routeSegment(startTime,clockText(stopover.arrival),'Анталья','Анталья, AYT',stopCity,stopAirport,shortDuration(stopover.firstLegMinutes))+`<div class="modal-connection">${img(ctx,'imgFrame1','icon')}<strong>Пересадка, ${f.transfer}</strong></div>`+routeSegment(clockText(stopover.departure),finishTime,stopCity,stopAirport,'Москва',f.backAirport,shortDuration(stopover.lastLegMinutes)):routeSegment(startTime,finishTime,back?'Анталья':'Москва',back?'Анталья, AYT':f.outAirport,back?'Москва':'Анталья',back?f.backAirport:'Анталья, AYT',back ? f.backDuration : f.outDuration || '5 ч 10 м')}
-  <div class="modal-flight-features"><div>${airlineImage(airline,'icon')}<strong>${airline==='S7'?'S7 Airlines':airline}</strong></div><div>${img(ctx,'imgPlane','icon')}<strong>${flightLabel(f, back)}</strong></div><div>${img(ctx,back?'imgFrame2':'imgFrame1','icon')}<strong>Класс: Эконом</strong></div><div>${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand?' '+hand:''}</strong><p class="muted">1 место${hand?' до '+hand+'/чел.':'/чел.'}${!back&&hand?' не более 55x40x23 см':''}</p></div></div><div class="${baggageWeight?'':'pale'}">${img(ctx,baggageWeight?'imgLuggage1':'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div>${!canAddBaggage ? '' : `<div class="modal-baggage">${img(ctx,'imgLuggage1','icon')}<strong>Добавить багаж</strong><strong class="push-right">+ ${money(BAGGAGE_PRICE)}</strong>${switchButton(e[direction],'modal-baggage','Багаж '+(back?'обратно':'туда'),`data-id="${f.id}" data-direction="${direction}"`)}</div>`}</section>`;
+  const duration = back ? f.backDuration : f.outDuration || '5 ч 10 м';
+  const stopovers = flightStopovers(f, back);
+  const nextDay = back && arrivesNextDay(f);
+  const moscow = { city: 'Москва', name: back ? f.backAirport : f.outAirport };
+  const antalya = { city: 'Анталья', name: 'Анталья, AYT' };
+  const start = { airport: back ? antalya : moscow, departure: timeMinutes(startTime) };
+  const finish = { airport: back ? moscow : antalya, arrival: timeMinutes(finishTime) + (nextDay ? 1440 : 0) };
+  const origins = [start, ...stopovers];
+  const route = [...stopovers, finish].map((destination, index) => {
+    const origin = origins[index];
+    const segmentDuration = stopovers.length ? shortDuration(destination.arrival - origin.departure) : duration;
+    const arrivalDate = nextDay && destination.arrival >= 1440 ? '21 ноя, сб' : date;
+    const layover = index < stopovers.length
+      ? `<div class="modal-connection">${img('modal-return','imgFrame1','icon')}<strong>Пересадка, ${shortDuration(destination.departure - destination.arrival)}</strong></div>` : '';
+    return `<div class="modal-route"><div class="route-track">${img(ctx,'imgFrame')}</div><div class="route-stops"><div><strong>${clockText(origin.departure % 1440)}</strong><strong>${origin.airport.city}</strong><span>${date}</span><span>${origin.airport.name}</span></div><p class="muted">${segmentDuration} в полете</p><div><strong>${clockText(destination.arrival % 1440)}</strong><strong>${destination.airport.city}</strong><span>${arrivalDate}</span><span>${destination.airport.name}</span></div></div></div>${layover}`;
+  }).join('');
+  return `<section class="panel modal-flight-leg"><div><h2>Перелёт ${back?'обратно':'туда'}</h2><p class="muted">${connectionLabel(stopovers.length)} · ${duration} в пути</p></div>${route}
+  <div class="modal-flight-features"><div>${airlineImage(airline,'icon')}<strong>${airline==='S7'?'S7 Airlines':airline}</strong></div><div>${img(ctx,'imgPlane','icon')}<strong>${flightLabel(f, back)}</strong></div><div>${img(ctx,back?'imgFrame2':'imgFrame1','icon')}<strong>Класс: Эконом</strong></div><div>${img(ctx,'imgCabin','icon')}<div><strong>Ручная кладь${hand?' '+hand:''}</strong><p class="muted">1 место${hand?' до '+hand+'/чел.':'/чел.'}${!back&&hand?' не более 55x40x23 см':''}</p></div></div><div class="${baggageWeight?'':'pale'}">${img(ctx,baggageWeight?'imgLuggage1':'imgLuggage','icon')}<strong>${baggageText(baggageWeight)}</strong></div></div></section>`;
 }
 function modal() {
   if (!ui.modal) return '';
@@ -975,13 +982,6 @@ app.addEventListener('click',event=>{
   if(action==='flight-transfer'){
     const e=state.flightExtras[id];e.privateTransfer=!e.privateTransfer;
     if(state.selected===id){state.services.transfer=e.privateTransfer;if(e.privateTransfer){state.services.toHotel=CHEAPEST_VEHICLE_INDEX;state.services.toAirport=CHEAPEST_VEHICLE_INDEX;}}
-  } else if(action==='flight-baggage'){
-    const extras = state.flightExtras[id];
-    const options = baggageOptions(FLIGHTS.find(f => f.id === id));
-    const next = options.some(({key}) => !extras[key]);
-    for (const {key} of options) extras[key] = next;
-  } else if(action==='modal-baggage'){
-    const e=state.flightExtras[id];e[control.dataset.direction]=!e[control.dataset.direction];
   } else if(action==='clear-form'){
     const section=control.dataset.section;
     if(section==='buyer')state.buyer=freshState().buyer;
